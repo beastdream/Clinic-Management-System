@@ -12,7 +12,14 @@ import {
   ShieldAlert,
   BarChart3,
   CalendarCheck,
-  Receipt
+  Receipt,
+  Pill,
+  Truck,
+  PackagePlus,
+  Boxes,
+  CalendarPlus,
+  ClipboardList,
+  UserRound
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { authService } from '@/services/authService';
@@ -83,6 +90,25 @@ const navGroups: NavGroup[] = [
         icon: UserCheck,
         allowedRoles: ['ROLE_ADMIN', 'ROLE_DOCTOR', 'ROLE_RECEPTIONIST', 'ROLE_CASHIER'],
       },
+    ],
+  },
+  {
+    groupTitle: 'Dược & Kho Thuốc',
+    items: [
+      { name: 'Danh mục thuốc', href: '/pharmacy/medicines', icon: Pill, badge: 'Dược sĩ', allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Phiếu nhập kho', href: '/pharmacy/purchase-orders', icon: PackagePlus, allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Tồn kho & Lô hạn dùng', href: '/pharmacy/inventory', icon: Boxes, allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Nhà cung cấp', href: '/pharmacy/suppliers', icon: Truck, allowedRoles: ['ROLE_PHARMACIST'] },
+    ],
+  },
+  {
+    groupTitle: 'Cổng Bệnh Nhân',
+    items: [
+      { name: 'Lịch hẹn của tôi', href: '/portal/appointments', icon: CalendarPlus, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Kết quả khám', href: '/portal/records', icon: ClipboardList, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Đơn thuốc', href: '/portal/prescriptions', icon: Pill, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Hóa đơn viện phí', href: '/portal/invoices', icon: Receipt, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Hồ sơ cá nhân', href: '/portal/profile', icon: UserRound, allowedRoles: ['ROLE_PATIENT'] },
     ],
   },
   {

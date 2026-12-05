@@ -78,14 +78,14 @@
 
 | STT | Hạng mục / Tính năng | Vai trò liên quan | Trạng thái |
 | :---: | :--- | :--- | :---: |
-| 5.1 | Flyway Migration `V4__init_pharmacy_inventory.sql` | Developer | `NOT STARTED` |
-| 5.2 | Quản lý Danh mục Biệt dược, Hoạt chất, Quy cách đóng gói | PHARMACIST | `NOT STARTED` |
-| 5.3 | Quản lý Nhà cung cấp Dược phẩm | PHARMACIST | `NOT STARTED` |
-| 5.4 | Nhập kho Dược phẩm theo Đơn mua (Số Lô, Hạn sử dụng, Giá vốn) | PHARMACIST | `NOT STARTED` |
-| 5.5 | Cơ chế Khóa bi quan (`Pessimistic Lock`) chống Race Condition kho | PHARMACIST | `NOT STARTED` |
-| 5.6 | Thuật toán Xuất kho Cấp phát Thuốc theo Đơn tự động **FEFO** | PHARMACIST | `NOT STARTED` |
-| 5.7 | Cảnh báo Thuốc sắp hết hạn (<= 90 ngày) & Dưới tồn tối thiểu | PHARMACIST | `NOT STARTED` |
-| 5.8 | Điều chỉnh Kiểm kê Tồn kho Thủ công & Ghi nhận Audit Log | PHARMACIST, ADMIN | `NOT STARTED` |
+| 5.1 | Flyway Migration `V11__init_pharmacy_inventory.sql` (suppliers, purchase_orders, medicine_batches, inventory_transactions) | Developer | `IN PROGRESS` |
+| 5.2 | Quản lý Danh mục Biệt dược, Hoạt chất, Quy cách đóng gói (`/pharmacy/medicines`) | PHARMACIST | `IN PROGRESS` |
+| 5.3 | Quản lý Nhà cung cấp Dược phẩm (`/pharmacy/suppliers`) | PHARMACIST | `IN PROGRESS` |
+| 5.4 | Nhập kho Dược phẩm theo Đơn mua (Số Lô, Hạn sử dụng, Giá vốn) (`/pharmacy/purchase-orders`) | PHARMACIST | `IN PROGRESS` |
+| 5.5 | Cơ chế Khóa bi quan (`Pessimistic Lock`) chống Race Condition kho (khóa thuốc → khóa lô, kèm `@Version`) | PHARMACIST | `IN PROGRESS` |
+| 5.6 | Thuật toán Xuất kho Cấp phát Thuốc theo Đơn tự động **FEFO** (đã có `FefoAllocator` + `StockService.deductFefo`; chờ tích hợp cấp phát theo đơn + kiểm tra hóa đơn) | PHARMACIST | `IN PROGRESS` |
+| 5.7 | Cảnh báo Thuốc sắp hết hạn (<= 90 ngày) & Dưới tồn tối thiểu | PHARMACIST | `IN PROGRESS` |
+| 5.8 | Điều chỉnh Kiểm kê Tồn kho Thủ công & Ghi nhận Audit Log (ADMIN chỉ xem) | PHARMACIST, ADMIN | `IN PROGRESS` |
 
 ---
 
@@ -110,12 +110,12 @@
 | :---: | :--- | :--- | :---: |
 | 7.1 | Flyway Migration `V6__init_notifications.sql` | Developer | `NOT STARTED` |
 | 7.2 | Đăng ký & Đăng nhập Cổng Bệnh nhân (Tự phục vụ) | PATIENT | `NOT STARTED` |
-| 7.3 | Đặt lịch khám Bệnh trực tuyến trên Portal | PATIENT | `NOT STARTED` |
-| 7.4 | Tra cứu Lịch sử Khám bệnh, Chẩn đoán & Kết quả CLS | PATIENT | `NOT STARTED` |
-| 7.5 | Xem Đơn thuốc điện tử & Hướng dẫn sử dụng thuốc | PATIENT | `NOT STARTED` |
-| 7.6 | Tra cứu Hóa đơn Viện phí & Xem Biên lai điện tử | PATIENT | `NOT STARTED` |
+| 7.3 | Đặt lịch khám Bệnh trực tuyến trên Portal (`/portal/appointments`) | PATIENT | `IN PROGRESS` |
+| 7.4 | Tra cứu Lịch sử Khám bệnh, Chẩn đoán & Kết quả CLS (`/portal/records`; chưa có dữ liệu CLS) | PATIENT | `IN PROGRESS` |
+| 7.5 | Xem Đơn thuốc điện tử & Hướng dẫn sử dụng thuốc (`/portal/prescriptions`) | PATIENT | `IN PROGRESS` |
+| 7.6 | Tra cứu Hóa đơn Viện phí & Xem Biên lai điện tử (`/portal/invoices`) | PATIENT | `IN PROGRESS` |
 | 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám | PATIENT, RECEPTIONIST | `NOT STARTED` |
-| 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) | PATIENT | `NOT STARTED` |
+| 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) — `/api/v1/portal/**` lấy patientId từ token; còn lỗ hổng ở `PatientService`/`InvoiceService` chờ fix | PATIENT | `IN PROGRESS` |
 
 ---
 
