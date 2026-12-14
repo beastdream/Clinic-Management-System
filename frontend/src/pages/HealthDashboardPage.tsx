@@ -31,6 +31,8 @@ import { Skeleton } from '@/components/ui/LoadingSkeleton';
 import { formatDate } from '@/lib/utils';
 import { ReceptionistDashboard } from '@/pages/receptionist/ReceptionistDashboard';
 import { CashierDashboard } from '@/pages/cashier/CashierDashboard';
+import { PharmacyDashboard } from '@/pages/pharmacy/PharmacyDashboard';
+import { PortalHomePage } from '@/pages/patient/PortalHomePage';
 
 export const HealthDashboardPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
@@ -41,6 +43,10 @@ export const HealthDashboardPage: React.FC = () => {
   const isCashier = hasRole('CASHIER');
   // Tiếp tân / Thu ngân có bảng điều khiển riêng; Bác sĩ & Admin giữ giao diện tổng quan bên dưới
   const isFrontDesk = (isReceptionist || isCashier) && !hasRole('DOCTOR') && !hasRole('ADMIN');
+  // Dược sĩ / Bệnh nhân có trang tổng quan riêng
+  const isPharmacistOnly = hasRole('PHARMACIST') && !isFrontDesk && !hasRole('DOCTOR') && !hasRole('ADMIN');
+  const isPatientOnly =
+    hasRole('PATIENT') && !isFrontDesk && !isPharmacistOnly && !hasRole('DOCTOR') && !hasRole('ADMIN');
 
   const {
     data: statsResponse,
@@ -53,7 +59,7 @@ export const HealthDashboardPage: React.FC = () => {
     queryKey: ['dashboard', 'stats'],
     queryFn: dashboardService.getStats,
     refetchInterval: 30000, // Refresh every 30 seconds
-    enabled: !isFrontDesk,
+    enabled: !isFrontDesk && !isPharmacistOnly && !isPatientOnly,
   });
 
   const stats = statsResponse?.data;
@@ -73,6 +79,13 @@ export const HealthDashboardPage: React.FC = () => {
     month: '2-digit',
     year: 'numeric',
   }).format(new Date());
+
+  if (isPharmacistOnly) {
+    return <PharmacyDashboard />;
+  }
+  if (isPatientOnly) {
+    return <PortalHomePage />;
+  }
 
   if (isFrontDesk) {
     const roleTitle = isReceptionist && isCashier

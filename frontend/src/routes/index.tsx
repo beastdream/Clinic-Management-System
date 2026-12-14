@@ -19,6 +19,43 @@ import { AdminStaffPage } from '@/pages/admin/AdminStaffPage';
 import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage';
 import { AdminReportsPage } from '@/pages/admin/AdminReportsPage';
 import { RoleGuard } from '@/components/guard/RoleGuard';
+import { PharmacyDashboard } from '@/pages/pharmacy/PharmacyDashboard';
+import { PharmacyMedicinesPage } from '@/pages/pharmacy/PharmacyMedicinesPage';
+import { PharmacySuppliersPage } from '@/pages/pharmacy/PharmacySuppliersPage';
+import { PurchaseOrdersPage } from '@/pages/pharmacy/PurchaseOrdersPage';
+import { InventoryPage } from '@/pages/pharmacy/InventoryPage';
+import { PortalHomePage } from '@/pages/patient/PortalHomePage';
+import { PortalAppointmentsPage } from '@/pages/patient/PortalAppointmentsPage';
+import { PortalRecordsPage } from '@/pages/patient/PortalRecordsPage';
+import { PortalPrescriptionsPage } from '@/pages/patient/PortalPrescriptionsPage';
+import { PortalInvoicesPage } from '@/pages/patient/PortalInvoicesPage';
+import { PortalProfilePage } from '@/pages/patient/PortalProfilePage';
+
+/** Dược sĩ thao tác; Admin chỉ xem (backend chặn ghi bằng @PreAuthorize hasRole('PHARMACIST')). */
+const PHARMACY_ROLES = ['ROLE_PHARMACIST', 'ROLE_ADMIN'];
+const PHARMACY_DENIED = 'Chỉ Dược sĩ (và Quản trị viên ở chế độ chỉ xem) mới được truy cập phân hệ Dược & Kho thuốc.';
+
+const pharmacyRoute = (path: string, page: React.ReactNode) => (
+  <Route
+    path={path}
+    element={
+      <RoleGuard allowedRoles={PHARMACY_ROLES} deniedMessage={PHARMACY_DENIED}>
+        {page}
+      </RoleGuard>
+    }
+  />
+);
+
+const portalRoute = (path: string, page: React.ReactNode) => (
+  <Route
+    path={path}
+    element={
+      <RoleGuard allowedRoles={['ROLE_PATIENT']} deniedMessage="Trang này chỉ dành cho bệnh nhân đã đăng ký tài khoản cổng thông tin.">
+        {page}
+      </RoleGuard>
+    }
+  />
+);
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -157,6 +194,21 @@ export const AppRoutes: React.FC = () => {
             </RoleGuard>
           }
         />
+
+        {/* Dược & Kho thuốc */}
+        {pharmacyRoute('pharmacy', <PharmacyDashboard />)}
+        {pharmacyRoute('pharmacy/medicines', <PharmacyMedicinesPage />)}
+        {pharmacyRoute('pharmacy/suppliers', <PharmacySuppliersPage />)}
+        {pharmacyRoute('pharmacy/purchase-orders', <PurchaseOrdersPage />)}
+        {pharmacyRoute('pharmacy/inventory', <InventoryPage />)}
+
+        {/* Cổng thông tin bệnh nhân */}
+        {portalRoute('portal', <PortalHomePage />)}
+        {portalRoute('portal/appointments', <PortalAppointmentsPage />)}
+        {portalRoute('portal/records', <PortalRecordsPage />)}
+        {portalRoute('portal/prescriptions', <PortalPrescriptionsPage />)}
+        {portalRoute('portal/invoices', <PortalInvoicesPage />)}
+        {portalRoute('portal/profile', <PortalProfilePage />)}
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
