@@ -112,6 +112,11 @@ export const adminService = {
     return res.data;
   },
 
+  toggleService: async (id: string): Promise<ApiResponse<AdminServiceItem>> => {
+    const res = await apiClient.put<ApiResponse<AdminServiceItem>>(`/admin/master/services/${id}/toggle`);
+    return res.data;
+  },
+
   // ==================== 2. STAFF & ROLE MANAGEMENT ====================
   getAllStaff: async (): Promise<ApiResponse<AdminStaff[]>> => {
     const res = await apiClient.get<ApiResponse<AdminStaff[]>>('/admin/staff');

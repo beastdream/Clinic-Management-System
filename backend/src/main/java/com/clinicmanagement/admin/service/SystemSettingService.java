@@ -24,11 +24,11 @@ public class SystemSettingService {
     public static final String KEY_ALLOW_PATIENT_REGISTRATION = "system.allow_patient_registration";
 
     private final SystemSettingRepository settingRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final AdminAuditHelper auditHelper;
 
-    public SystemSettingService(SystemSettingRepository settingRepository, AuditLogRepository auditLogRepository) {
+    public SystemSettingService(SystemSettingRepository settingRepository, AdminAuditHelper auditHelper) {
         this.settingRepository = settingRepository;
-        this.auditLogRepository = auditLogRepository;
+        this.auditHelper = auditHelper;
     }
 
     @Transactional(readOnly = true)
@@ -68,23 +68,9 @@ public class SystemSettingService {
 
         SystemSettingsDto newSettings = getSettings();
 
-        // Ghi Audit Log
-        try {
-            AuditLog audit = new AuditLog();
-            audit.setUserId(adminUserId);
-            audit.setUsername(adminUsername != null ? adminUsername : "admin");
-            audit.setRoleName("ROLE_ADMIN");
-            audit.setAction("UPDATE_SYSTEM_SETTINGS");
-            audit.setEntityName("system_settings");
-            audit.setEntityId("SYSTEM");
-            audit.setOldValues(String.format("{\"maxFailedAttempts\":%d,\"lockoutMinutes\":%d,\"maintenance\":%b}",
-                    oldSettings.maxFailedLoginAttempts(), oldSettings.lockoutDurationMinutes(), oldSettings.maintenanceMode()));
-            audit.setNewValues(String.format("{\"maxFailedAttempts\":%d,\"lockoutMinutes\":%d,\"maintenance\":%b}",
-                    newSettings.maxFailedLoginAttempts(), newSettings.lockoutDurationMinutes(), newSettings.maintenanceMode()));
-            auditLogRepository.save(audit);
-        } catch (Exception e) {
-            log.warn("Không thể lưu audit log khi cập nhật cấu hình hệ thống: {}", e.getMessage());
-        }
+        // Ghi Audit Log (kèm đầy đủ giá trị cũ/mới và IP)
+        auditHelper.record(adminUserId, adminUsername, "UPDATE_SYSTEM_SETTINGS", "system_settings", "SYSTEM",
+                oldSettings, newSettings);
 
         log.info("Quản trị viên [{}] đã cập nhật cấu hình hệ thống", adminUsername);
         return newSettings;

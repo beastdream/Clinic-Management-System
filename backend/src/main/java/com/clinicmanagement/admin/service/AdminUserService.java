@@ -35,22 +35,24 @@ public class AdminUserService {
     private final StaffProfileRepository staffProfileRepository;
     private final PatientUserLinkRepository patientUserLinkRepository;
     private final PatientRepository patientRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final AdminAuditHelper auditHelper;
     private final PasswordEncoder passwordEncoder;
     private final SystemSettingService systemSettingService;
+
+    private static final Set<String> VALID_USER_STATUSES = Set.of("ACTIVE", "LOCKED", "SUSPENDED");
 
     public AdminUserService(UserRepository userRepository,
                             StaffProfileRepository staffProfileRepository,
                             PatientUserLinkRepository patientUserLinkRepository,
                             PatientRepository patientRepository,
-                            AuditLogRepository auditLogRepository,
+                            AdminAuditHelper auditHelper,
                             PasswordEncoder passwordEncoder,
                             SystemSettingService systemSettingService) {
         this.userRepository = userRepository;
         this.staffProfileRepository = staffProfileRepository;
         this.patientUserLinkRepository = patientUserLinkRepository;
         this.patientRepository = patientRepository;
-        this.auditLogRepository = auditLogRepository;
+        this.auditHelper = auditHelper;
         this.passwordEncoder = passwordEncoder;
         this.systemSettingService = systemSettingService;
     }
@@ -130,20 +132,9 @@ public class AdminUserService {
         User saved = userRepository.save(user);
 
         // Record Audit
-        try {
-            AuditLog audit = new AuditLog();
-            audit.setUserId(adminUserId);
-            audit.setUsername(adminUsername != null ? adminUsername : "admin");
-            audit.setRoleName("ROLE_ADMIN");
-            audit.setAction("UNLOCK_USER");
-            audit.setEntityName("users");
-            audit.setEntityId(userId);
-            audit.setOldValues(String.format("{\"status\":\"%s\",\"failedAttempts\":%d}", oldStatus, oldAttempts));
-            audit.setNewValues("{\"status\":\"ACTIVE\",\"failedAttempts\":0,\"lockedUntil\":null}");
-            auditLogRepository.save(audit);
-        } catch (Exception e) {
-            log.warn("Không thể lưu audit log khi mở khóa tài khoản: {}", e.getMessage());
-        }
+        auditHelper.record(adminUserId, adminUsername, "UNLOCK_USER", "users", userId,
+                Map.of("status", oldStatus, "failedAttempts", oldAttempts),
+                Map.of("status", "ACTIVE", "failedAttempts", 0));
 
         log.info("Quản trị viên [{}] đã mở khóa tài khoản [{}]", adminUsername, user.getUsername());
         return mapToResponse(saved);
@@ -151,18 +142,23 @@ public class AdminUserService {
 
     @Transactional
     public AdminUserResponse updateUserStatus(String userId, UpdateUserStatusRequest request, String adminUserId, String adminUsername) {
+        String targetStatus = request.status() != null ? request.status().trim().toUpperCase() : "";
+        if (!VALID_USER_STATUSES.contains(targetStatus)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Trạng thái tài khoản không hợp lệ (chỉ chấp nhận ACTIVE, LOCKED, SUSPENDED)");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         // Không cho phép Admin tự khóa hoặc ngưng hoạt động tài khoản của chính mình
-        if (adminUserId != null && adminUserId.equals(userId) && !"ACTIVE".equalsIgnoreCase(request.status())) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        if (adminUserId != null && adminUserId.equals(userId) && !"ACTIVE".equalsIgnoreCase(targetStatus)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Không thể tự khóa hoặc tạm ngưng tài khoản quản trị đang đăng nhập");
         }
 
         String oldStatus = user.getStatus();
-        user.setStatus(request.status().toUpperCase());
+        user.setStatus(targetStatus);
 
-        if ("ACTIVE".equalsIgnoreCase(request.status())) {
+        if ("ACTIVE".equalsIgnoreCase(targetStatus)) {
             user.setFailedLoginAttempts(0);
             user.setLockedUntil(null);
         }
@@ -170,24 +166,12 @@ public class AdminUserService {
         User saved = userRepository.save(user);
 
         // Record Audit
-        try {
-            AuditLog audit = new AuditLog();
-            audit.setUserId(adminUserId);
-            audit.setUsername(adminUsername != null ? adminUsername : "admin");
-            audit.setRoleName("ROLE_ADMIN");
-            audit.setAction("UPDATE_USER_STATUS");
-            audit.setEntityName("users");
-            audit.setEntityId(userId);
-            audit.setOldValues(String.format("{\"status\":\"%s\"}", oldStatus));
-            audit.setNewValues(String.format("{\"status\":\"%s\",\"reason\":\"%s\"}",
-                    request.status().toUpperCase(), request.reason() != null ? request.reason() : "Admin update"));
-            auditLogRepository.save(audit);
-        } catch (Exception e) {
-            log.warn("Không thể lưu audit log khi cập nhật trạng thái tài khoản: {}", e.getMessage());
-        }
+        auditHelper.record(adminUserId, adminUsername, "UPDATE_USER_STATUS", "users", userId,
+                Map.of("status", oldStatus),
+                Map.of("status", targetStatus, "reason", request.reason() != null ? request.reason() : "Admin update"));
 
         log.info("Quản trị viên [{}] đã cập nhật trạng thái tài khoản [{}] từ {} sang {}",
-                adminUsername, user.getUsername(), oldStatus, request.status());
+                adminUsername, user.getUsername(), oldStatus, targetStatus);
         return mapToResponse(saved);
     }
 
@@ -198,7 +182,7 @@ public class AdminUserService {
 
         int minLen = systemSettingService.getPasswordMinLength();
         if (request.newPassword() == null || request.newPassword().length() < minLen) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mật khẩu mới phải có độ dài tối thiểu " + minLen + " ký tự");
         }
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
@@ -210,19 +194,8 @@ public class AdminUserService {
         userRepository.save(user);
 
         // Record Audit
-        try {
-            AuditLog audit = new AuditLog();
-            audit.setUserId(adminUserId);
-            audit.setUsername(adminUsername != null ? adminUsername : "admin");
-            audit.setRoleName("ROLE_ADMIN");
-            audit.setAction("ADMIN_RESET_PASSWORD");
-            audit.setEntityName("users");
-            audit.setEntityId(userId);
-            audit.setNewValues("{\"action\":\"PASSWORD_RESET_BY_ADMIN\"}");
-            auditLogRepository.save(audit);
-        } catch (Exception e) {
-            log.warn("Không thể lưu audit log khi đặt lại mật khẩu: {}", e.getMessage());
-        }
+        auditHelper.record(adminUserId, adminUsername, "ADMIN_RESET_PASSWORD", "users", userId,
+                null, Map.of("action", "PASSWORD_RESET_BY_ADMIN", "targetUsername", user.getUsername()));
 
         log.info("Quản trị viên [{}] đã đặt lại mật khẩu cho tài khoản [{}]", adminUsername, user.getUsername());
     }

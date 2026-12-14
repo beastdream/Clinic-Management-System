@@ -50,22 +50,24 @@ public class AdminReportService {
 
     @Transactional(readOnly = true)
     public AdminReportSummaryDto getSummary() {
-        long totalDoctors = staffProfileRepository.countDoctors();
+        List<User> users = userRepository.findAll();
+        long totalDoctors = getDoctorProfiles(users).size();
         long totalStaff = staffProfileRepository.count();
         long totalSpecialties = specialtyRepository.count();
         long totalRooms = roomRepository.count();
         long totalServices = serviceItemRepository.count();
         long totalPatients = patientRepository.countByDeletedAtIsNull();
-        long totalEncounters = encounterRepository.count();
+        long totalEncounters = encounterRepository.findAll().stream()
+                .filter(e -> e.getDeletedAt() == null)
+                .count();
 
-        // Thống kê nhân sự theo vai trò
-        Map<String, Long> staffByRole = new HashMap<>();
-        List<User> users = userRepository.findAll();
+        // Thống kê nhân sự theo vai trò (giữ nguyên mã chuẩn ROLE_*)
+        Map<String, Long> staffByRole = new LinkedHashMap<>();
         for (User u : users) {
             if (u.isStaff() && u.getRoles() != null) {
                 for (Role r : u.getRoles()) {
-                    String clean = r.getCode().replace("ROLE_", "");
-                    staffByRole.put(clean, staffByRole.getOrDefault(clean, 0L) + 1);
+                    String roleCode = r.getCode();
+                    staffByRole.put(roleCode, staffByRole.getOrDefault(roleCode, 0L) + 1);
                 }
             }
         }
@@ -85,10 +87,10 @@ public class AdminReportService {
     @Transactional(readOnly = true)
     public List<SpecialtyReportDto> getSpecialtyStats() {
         List<Specialty> specialties = specialtyRepository.findAll();
-        List<StaffProfile> doctors = staffProfileRepository.findAll().stream()
-                .filter(s -> s.getStaffCode() != null && s.getStaffCode().startsWith("NV-BS"))
+        List<StaffProfile> doctors = getDoctorProfiles(userRepository.findAll());
+        List<Encounter> encounters = encounterRepository.findAll().stream()
+                .filter(e -> e.getDeletedAt() == null)
                 .toList();
-        List<Encounter> encounters = encounterRepository.findAll();
 
         // Map doctor to specialty
         Map<String, String> doctorSpecialtyMap = doctors.stream()
@@ -119,14 +121,14 @@ public class AdminReportService {
 
     @Transactional(readOnly = true)
     public List<DoctorWorkloadDto> getDoctorWorkload() {
-        List<StaffProfile> doctors = staffProfileRepository.findAll().stream()
-                .filter(s -> s.getStaffCode() != null && s.getStaffCode().startsWith("NV-BS"))
-                .toList();
+        List<StaffProfile> doctors = getDoctorProfiles(userRepository.findAll());
 
         Map<String, String> specNames = specialtyRepository.findAll().stream()
                 .collect(Collectors.toMap(Specialty::getId, Specialty::getName, (a, b) -> a));
 
-        List<Encounter> encounters = encounterRepository.findAll();
+        List<Encounter> encounters = encounterRepository.findAll().stream()
+                .filter(e -> e.getDeletedAt() == null)
+                .toList();
         Map<String, Long> completedCountByDoctor = encounters.stream()
                 .filter(e -> "COMPLETED".equalsIgnoreCase(e.getStatus()))
                 .collect(Collectors.groupingBy(Encounter::getDoctorId, Collectors.counting()));
@@ -148,6 +150,19 @@ public class AdminReportService {
             );
         }).sorted(Comparator.comparing(DoctorWorkloadDto::completedEncounters).reversed())
           .collect(Collectors.toList());
+    }
+
+    /** Xác định danh sách Bác sĩ dựa trên vai trò thực tế ROLE_DOCTOR thay vì tiền tố mã nhân viên. */
+    private List<StaffProfile> getDoctorProfiles(List<User> users) {
+        Set<String> doctorUserIds = users.stream()
+                .filter(u -> u.getRoles() != null && u.getRoles().stream()
+                        .anyMatch(r -> "ROLE_DOCTOR".equalsIgnoreCase(r.getCode())))
+                .map(User::getId)
+                .collect(Collectors.toSet());
+
+        return staffProfileRepository.findAll().stream()
+                .filter(sp -> sp.getUserId() != null && doctorUserIds.contains(sp.getUserId()))
+                .toList();
     }
 }
 

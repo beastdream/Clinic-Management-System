@@ -17,7 +17,7 @@ import { AdminAuditLog } from '@/types/admin';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/LoadingSkeleton';
-import { formatDate } from '@/lib/utils';
+import { formatDateTime } from '@/lib/utils';
 
 export const AdminAuditLogsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,20 +49,34 @@ export const AdminAuditLogsPage: React.FC = () => {
     switch (action?.toUpperCase()) {
       case 'LOGIN':
         return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">Đăng Nhập</span>;
-      case 'LOGOUT':
-        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-800 border border-gray-200">Đăng Xuất</span>;
       case 'CREATE':
-        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">Tạo Mới</span>;
+      case 'CREATE_ENCOUNTER':
+      case 'CREATE_PRESCRIPTION':
+      case 'CREATE_SERVICE_ORDER':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">{action === 'CREATE' ? 'Tạo Mới' : action}</span>;
       case 'UPDATE':
-        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">Cập Nhật</span>;
+      case 'UPDATE_ENCOUNTER':
+      case 'UPDATE_SERVICE_ORDER_RESULT':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">{action === 'UPDATE' ? 'Cập Nhật' : action}</span>;
+      case 'UPDATE_SYSTEM_SETTINGS':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-800 border border-purple-200">Cài Đặt Hệ Thống</span>;
+      case 'UNLOCK_USER':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-teal-100 text-teal-800 border border-teal-200">Mở Khóa TK</span>;
+      case 'UPDATE_USER_STATUS':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">Đổi Trạng Thái TK</span>;
+      case 'ADMIN_RESET_PASSWORD':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-orange-100 text-orange-800 border border-orange-200">Đặt Lại Mật Khẩu</span>;
       case 'DELETE':
       case 'VOID':
+      case 'CANCEL_SERVICE_ORDER':
+      case 'CANCEL_INVOICE':
         return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">Hủy / Xóa</span>;
       case 'SECURITY_ALERT':
       case 'LOGIN_FAILED':
-        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800 border border-red-200">Cảnh Báo An Toàn</span>;
-      case 'STATUS_CHANGE':
-        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">Đổi Trạng Thái</span>;
+      case 'ACCOUNT_LOCKED':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800 border border-red-200">{action === 'ACCOUNT_LOCKED' ? 'Khóa Tài Khoản' : 'Đăng Nhập Thất Bại'}</span>;
+      case 'INVENTORY_ADJUST':
+        return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-cyan-100 text-cyan-800 border border-cyan-200">Kiểm Kê Kho</span>;
       default:
         return <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-800">{action}</span>;
     }
@@ -148,12 +162,15 @@ export const AdminAuditLogsPage: React.FC = () => {
             >
               <option value="">-- Tất cả hành vi --</option>
               <option value="LOGIN">Đăng Nhập (LOGIN)</option>
-              <option value="LOGOUT">Đăng Xuất (LOGOUT)</option>
+              <option value="SECURITY_ALERT">Cảnh Báo An Toàn (Sai MK / Khóa TK)</option>
+              <option value="USER_SECURITY">Quản Trị Bảo Mật & Cấu Hình</option>
+              <option value="UPDATE_SYSTEM_SETTINGS">Cài Đặt Hệ Thống</option>
+              <option value="UNLOCK_USER">Mở Khóa Tài Khoản</option>
+              <option value="UPDATE_USER_STATUS">Đổi Trạng Thái Tài Khoản</option>
+              <option value="ADMIN_RESET_PASSWORD">Đặt Lại Mật Khẩu</option>
               <option value="CREATE">Tạo Mới (CREATE)</option>
               <option value="UPDATE">Cập Nhật (UPDATE)</option>
-              <option value="DELETE">Xóa / Hủy (DELETE)</option>
-              <option value="STATUS_CHANGE">Đổi Trạng Thái</option>
-              <option value="SECURITY_ALERT">Cảnh Báo An Toàn</option>
+              <option value="INVENTORY_ADJUST">Điều Chỉnh Kho Dược</option>
             </select>
 
             <select
@@ -200,7 +217,7 @@ export const AdminAuditLogsPage: React.FC = () => {
                       <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
                         <div className="flex items-center gap-1.5 font-medium text-gray-700">
                           <Clock className="w-3.5 h-3.5 text-gray-400" />
-                          <span>{formatDate(log.createdAt)}</span>
+                          <span>{formatDateTime(log.createdAt)}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -226,7 +243,7 @@ export const AdminAuditLogsPage: React.FC = () => {
                       <td className="px-4 py-3 text-xs text-gray-500 font-mono">
                         <div className="flex items-center gap-1">
                           <Globe className="w-3.5 h-3.5 text-gray-400" />
-                          <span>{log.ipAddress || '127.0.0.1'}</span>
+                          <span>{log.ipAddress || '—'}</span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -257,7 +274,7 @@ export const AdminAuditLogsPage: React.FC = () => {
               <div>
                 <h3 className="font-bold text-lg">Chi Tiết Nhật Ký Kiểm Toán #{selectedLog.id}</h3>
                 <p className="text-teal-200 text-xs">
-                  Thực hiện bởi @{selectedLog.username} lúc {formatDate(selectedLog.createdAt)}
+                  Thực hiện bởi @{selectedLog.username} lúc {formatDateTime(selectedLog.createdAt)}
                 </p>
               </div>
               <button onClick={() => setSelectedLog(null)} className="text-teal-200 hover:text-white">
@@ -282,7 +299,7 @@ export const AdminAuditLogsPage: React.FC = () => {
                 </div>
                 <div>
                   <span className="text-xs text-gray-500 block">IP Client</span>
-                  <span className="text-sm font-mono text-gray-700">{selectedLog.ipAddress || '127.0.0.1'}</span>
+                  <span className="text-sm font-mono text-gray-700">{selectedLog.ipAddress || '—'}</span>
                 </div>
               </div>
 
