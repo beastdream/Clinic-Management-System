@@ -25,21 +25,35 @@ public class AdminAuditLogService {
         List<AuditLog> allLogs = auditLogRepository.findAllByOrderByCreatedAtDesc();
 
         return allLogs.stream()
-                .filter(l -> {
-                    if (action == null || action.isBlank()) return true;
-                    return action.equalsIgnoreCase(l.getAction());
-                })
+                .filter(l -> matchesActionFilter(l.getAction(), action))
                 .filter(l -> {
                     if (search == null || search.isBlank()) return true;
                     String kw = search.trim().toLowerCase();
                     boolean userMatch = l.getUsername() != null && l.getUsername().toLowerCase().contains(kw);
+                    boolean roleMatch = l.getRoleName() != null && l.getRoleName().toLowerCase().contains(kw);
                     boolean entityMatch = l.getEntityName() != null && l.getEntityName().toLowerCase().contains(kw);
                     boolean actionMatch = l.getAction() != null && l.getAction().toLowerCase().contains(kw);
-                    return userMatch || entityMatch || actionMatch;
+                    boolean newValMatch = l.getNewValues() != null && l.getNewValues().toLowerCase().contains(kw);
+                    boolean oldValMatch = l.getOldValues() != null && l.getOldValues().toLowerCase().contains(kw);
+                    return userMatch || roleMatch || entityMatch || actionMatch || newValMatch || oldValMatch;
                 })
                 .limit(limit > 0 ? limit : 100)
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
+    }
+
+    private boolean matchesActionFilter(String actualAction, String filter) {
+        if (filter == null || filter.isBlank()) return true;
+        if (actualAction == null) return false;
+        String f = filter.trim().toUpperCase();
+        String a = actualAction.trim().toUpperCase();
+        if ("SECURITY_ALERT".equals(f)) {
+            return a.equals("LOGIN_FAILED") || a.equals("ACCOUNT_LOCKED") || a.equals("SECURITY_ALERT");
+        }
+        if ("USER_SECURITY".equals(f)) {
+            return a.equals("UNLOCK_USER") || a.equals("UPDATE_USER_STATUS") || a.equals("ADMIN_RESET_PASSWORD") || a.equals("UPDATE_SYSTEM_SETTINGS");
+        }
+        return a.equals(f);
     }
 
     @Transactional(readOnly = true)

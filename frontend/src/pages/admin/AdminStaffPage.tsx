@@ -33,7 +33,6 @@ const AVAILABLE_ROLES = [
   { code: 'ROLE_CASHIER', label: 'Thu Ngân & Viện Phí', color: 'bg-amber-100 text-amber-800 border-amber-200' },
   { code: 'ROLE_PHARMACIST', label: 'Dược Sĩ Kho Thuốc', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   { code: 'ROLE_ADMIN', label: 'Quản Trị Viên (Admin)', color: 'bg-rose-100 text-rose-800 border-rose-200' },
-  { code: 'ROLE_NURSE', label: 'Điều Dưỡng / KTV', color: 'bg-cyan-100 text-cyan-800 border-cyan-200' },
 ];
 
 export const AdminStaffPage: React.FC = () => {

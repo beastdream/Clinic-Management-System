@@ -220,6 +220,17 @@ export const AdminMasterDataPage: React.FC = () => {
     },
   });
 
+  const toggleServiceMutation = useMutation({
+    mutationFn: (id: string) => adminService.toggleService(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'master', 'services'] });
+      showNotification('success', 'Đổi trạng thái dịch vụ thành công!');
+    },
+    onError: (err: any) => {
+      showNotification('error', err?.message || 'Lỗi khi đổi trạng thái dịch vụ.');
+    },
+  });
+
   // Filtered lists
   const filteredSpecialties = (specialtiesData || []).filter(
     (s) =>
@@ -750,7 +761,7 @@ export const AdminMasterDataPage: React.FC = () => {
                             </Badge>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right space-x-2">
                           <Button
                             variant="ghost"
                             size="sm"
@@ -770,7 +781,15 @@ export const AdminMasterDataPage: React.FC = () => {
                             className="text-teal-600 hover:text-teal-800 hover:bg-teal-50"
                           >
                             <Edit2 className="w-4 h-4 mr-1" />
-                            Sửa / Cập nhật giá
+                            Sửa / Giá
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => toggleServiceMutation.mutate(item.id)}
+                            className={item.active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50'}
+                          >
+                            {item.active ? 'Tạm tắt' : 'Kích hoạt'}
                           </Button>
                         </td>
                       </tr>

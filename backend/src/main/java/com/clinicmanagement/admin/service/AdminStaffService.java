@@ -31,23 +31,28 @@ public class AdminStaffService {
     private final RoleRepository roleRepository;
     private final SpecialtyRepository specialtyRepository;
     private final RoomRepository roomRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final AdminAuditHelper auditHelper;
     private final PasswordEncoder passwordEncoder;
+    private final SystemSettingService systemSettingService;
+
+    private static final Set<String> VALID_STAFF_STATUSES = Set.of("ACTIVE", "ON_LEAVE", "TERMINATED");
 
     public AdminStaffService(StaffProfileRepository staffProfileRepository,
                              UserRepository userRepository,
                              RoleRepository roleRepository,
                              SpecialtyRepository specialtyRepository,
                              RoomRepository roomRepository,
-                             AuditLogRepository auditLogRepository,
-                             PasswordEncoder passwordEncoder) {
+                             AdminAuditHelper auditHelper,
+                             PasswordEncoder passwordEncoder,
+                             SystemSettingService systemSettingService) {
         this.staffProfileRepository = staffProfileRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.specialtyRepository = specialtyRepository;
         this.roomRepository = roomRepository;
-        this.auditLogRepository = auditLogRepository;
+        this.auditHelper = auditHelper;
         this.passwordEncoder = passwordEncoder;
+        this.systemSettingService = systemSettingService;
     }
 
     @Transactional(readOnly = true)
@@ -100,16 +105,22 @@ public class AdminStaffService {
     }
 
     @Transactional
-    public AdminStaffDto createStaff(CreateStaffRequest req, String adminUsername) {
+    public AdminStaffDto createStaff(CreateStaffRequest req, String adminUserId, String adminUsername) {
         String username = req.username().trim();
         String staffCode = req.staffCode().trim().toUpperCase();
 
+        int minLen = systemSettingService.getPasswordMinLength();
+        if (req.password() == null || req.password().length() < minLen) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Mật khẩu phải có độ dài tối thiểu " + minLen + " ký tự");
+        }
         if (userRepository.existsByUsername(username)) {
             throw new BusinessException(ErrorCode.USERNAME_ALREADY_EXISTS, "Tên đăng nhập [" + username + "] đã được sử dụng");
         }
         if (staffProfileRepository.existsByStaffCode(staffCode)) {
             throw new BusinessException(ErrorCode.CONFLICT, "Mã nhân viên [" + staffCode + "] đã tồn tại");
         }
+
+        Set<Role> roles = resolveRolesStrictly(req.roles());
 
         // Tạo User
         User user = new User();
@@ -120,16 +131,6 @@ public class AdminStaffService {
         user.setStaff(true);
         user.setStatus("ACTIVE");
         user.setEmailVerifiedAt(Instant.now()); // Nhân viên do Admin tạo được kích hoạt luôn
-
-        // Gán vai trò
-        Set<Role> roles = new HashSet<>();
-        for (String roleCode : req.roles()) {
-            String code = roleCode.startsWith("ROLE_") ? roleCode : "ROLE_" + roleCode;
-            roleRepository.findByCode(code).ifPresent(roles::add);
-        }
-        if (roles.isEmpty()) {
-            roleRepository.findByCode("ROLE_DOCTOR").ifPresent(roles::add);
-        }
         user.setRoles(roles);
         User savedUser = userRepository.save(user);
 
@@ -148,16 +149,41 @@ public class AdminStaffService {
         sp.setStatus("ACTIVE");
         StaffProfile savedProfile = staffProfileRepository.save(sp);
 
-        recordAudit(adminUsername, "CREATE", "staff_profiles", savedProfile.getId(),
-                "Tạo nhân sự: " + savedProfile.getFullName() + " [" + staffCode + "]");
+        List<String> assignedRoleCodes = roles.stream().map(Role::getCode).sorted().toList();
+        auditHelper.record(adminUserId, adminUsername, "CREATE", "staff_profiles", savedProfile.getId(),
+                null,
+                Map.of("staffCode", staffCode, "fullName", savedProfile.getFullName(),
+                        "username", username, "roles", assignedRoleCodes));
 
         return getAllStaff().stream().filter(s -> s.id().equals(savedProfile.getId())).findFirst().orElse(null);
     }
 
     @Transactional
-    public AdminStaffDto updateStaff(String id, UpdateStaffRequest req, String adminUsername) {
+    public AdminStaffDto updateStaff(String id, UpdateStaffRequest req, String adminUserId, String adminUsername) {
         StaffProfile sp = staffProfileRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy hồ sơ nhân sự"));
+
+        String normalizedStatus = req.status() != null && !req.status().isBlank()
+                ? req.status().trim().toUpperCase()
+                : sp.getStatus();
+        if (normalizedStatus != null && !VALID_STAFF_STATUSES.contains(normalizedStatus)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Trạng thái nhân sự không hợp lệ: " + normalizedStatus);
+        }
+
+        Set<Role> resolvedRoles = resolveRolesStrictly(req.roles());
+        List<String> newRoleCodes = resolvedRoles.stream().map(Role::getCode).sorted().toList();
+
+        boolean isSelf = adminUserId != null && adminUserId.equals(sp.getUserId());
+        if (isSelf && !newRoleCodes.contains("ROLE_ADMIN")) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Quản trị viên không thể tự gỡ vai trò ROLE_ADMIN của chính mình");
+        }
+        if (isSelf && "TERMINATED".equalsIgnoreCase(normalizedStatus)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Quản trị viên không thể tự chuyển trạng thái nghỉ việc cho chính mình");
+        }
+
+        String oldStatus = sp.getStatus();
+        String oldFullName = sp.getFullName();
+        List<String> oldRoleCodes = new ArrayList<>();
 
         sp.setFullName(req.fullName().trim());
         sp.setGender(req.gender().toUpperCase());
@@ -167,71 +193,87 @@ public class AdminStaffService {
         sp.setRoomId(req.roomId() != null && !req.roomId().isBlank() ? req.roomId() : null);
         sp.setLicenseNumber(req.licenseNumber() != null ? req.licenseNumber().trim() : null);
         sp.setQualification(req.qualification() != null ? req.qualification().trim() : null);
-        if (req.status() != null && !req.status().isBlank()) {
-            sp.setStatus(req.status().toUpperCase());
+        if (normalizedStatus != null) {
+            sp.setStatus(normalizedStatus);
         }
         StaffProfile saved = staffProfileRepository.save(sp);
 
         // Cập nhật tài khoản User liên kết
         userRepository.findById(sp.getUserId()).ifPresent(user -> {
+            if (user.getRoles() != null) {
+                oldRoleCodes.addAll(user.getRoles().stream().map(Role::getCode).sorted().toList());
+            }
             user.setPhone(req.phone().trim());
             if (req.email() != null && !req.email().isBlank()) {
                 user.setEmail(req.email().trim().toLowerCase());
             }
-            if (req.roles() != null && !req.roles().isEmpty()) {
-                Set<Role> roles = new HashSet<>();
-                for (String roleCode : req.roles()) {
-                    String code = roleCode.startsWith("ROLE_") ? roleCode : "ROLE_" + roleCode;
-                    roleRepository.findByCode(code).ifPresent(roles::add);
-                }
-                user.setRoles(roles);
-            }
-            if ("TERMINATED".equalsIgnoreCase(req.status())) {
+            user.setRoles(resolvedRoles);
+            if ("TERMINATED".equalsIgnoreCase(normalizedStatus)) {
                 user.setStatus("SUSPENDED");
-            } else if ("ACTIVE".equalsIgnoreCase(req.status())) {
+            } else if ("ACTIVE".equalsIgnoreCase(normalizedStatus)) {
                 user.setStatus("ACTIVE");
             }
             userRepository.save(user);
         });
 
-        recordAudit(adminUsername, "UPDATE", "staff_profiles", saved.getId(),
-                "Cập nhật nhân sự: " + saved.getFullName());
+        auditHelper.record(adminUserId, adminUsername, "UPDATE", "staff_profiles", saved.getId(),
+                Map.of("fullName", oldFullName, "status", oldStatus != null ? oldStatus : "ACTIVE", "roles", oldRoleCodes),
+                Map.of("fullName", saved.getFullName(), "status", saved.getStatus(), "roles", newRoleCodes));
 
         return getAllStaff().stream().filter(s -> s.id().equals(saved.getId())).findFirst().orElse(null);
     }
 
     @Transactional
-    public void updateStaffStatus(String id, String status, String adminUsername) {
+    public void updateStaffStatus(String id, String status, String adminUserId, String adminUsername) {
+        String normalized = status != null ? status.trim().toUpperCase() : "";
+        if (!VALID_STAFF_STATUSES.contains(normalized)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Trạng thái nhân sự không hợp lệ: " + status);
+        }
+
         StaffProfile sp = staffProfileRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy hồ sơ nhân sự"));
 
-        sp.setStatus(status.toUpperCase());
+        if (adminUserId != null && adminUserId.equals(sp.getUserId()) && "TERMINATED".equalsIgnoreCase(normalized)) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Quản trị viên không thể tự chuyển trạng thái nghỉ việc cho chính mình");
+        }
+
+        String oldStatus = sp.getStatus();
+        sp.setStatus(normalized);
         staffProfileRepository.save(sp);
 
         userRepository.findById(sp.getUserId()).ifPresent(user -> {
-            if ("TERMINATED".equalsIgnoreCase(status)) {
+            if ("TERMINATED".equalsIgnoreCase(normalized)) {
                 user.setStatus("SUSPENDED");
-            } else if ("ACTIVE".equalsIgnoreCase(status)) {
+            } else if ("ACTIVE".equalsIgnoreCase(normalized)) {
                 user.setStatus("ACTIVE");
             }
             userRepository.save(user);
         });
 
-        recordAudit(adminUsername, "UPDATE", "staff_profiles", sp.getId(),
-                "Đổi trạng thái nhân sự: " + sp.getFullName() + " sang " + status);
+        auditHelper.record(adminUserId, adminUsername, "UPDATE", "staff_profiles", sp.getId(),
+                Map.of("fullName", sp.getFullName(), "status", oldStatus != null ? oldStatus : "ACTIVE"),
+                Map.of("fullName", sp.getFullName(), "status", normalized));
     }
 
-    private void recordAudit(String username, String action, String entityName, String entityId, String details) {
-        try {
-            AuditLog log = new AuditLog();
-            log.setUsername(username != null ? username : "admin");
-            log.setRoleName("ROLE_ADMIN");
-            log.setAction(action);
-            log.setEntityName(entityName);
-            log.setEntityId(entityId);
-            log.setNewValues("{\"details\":\"" + details + "\"}");
-            auditLogRepository.save(log);
-        } catch (Exception ignored) {}
+    private Set<Role> resolveRolesStrictly(List<String> requestedRoles) {
+        if (requestedRoles == null || requestedRoles.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Phải chọn ít nhất một vai trò hợp lệ cho nhân sự");
+        }
+        Set<Role> roles = new HashSet<>();
+        for (String roleCode : requestedRoles) {
+            if (roleCode == null || roleCode.isBlank()) {
+                continue;
+            }
+            String normalized = roleCode.trim().toUpperCase();
+            String code = normalized.startsWith("ROLE_") ? normalized : "ROLE_" + normalized;
+            Role role = roleRepository.findByCode(code)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST, "Vai trò [" + code + "] không tồn tại trong hệ thống"));
+            roles.add(role);
+        }
+        if (roles.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Phải chọn ít nhất một vai trò hợp lệ cho nhân sự");
+        }
+        return roles;
     }
 }
 

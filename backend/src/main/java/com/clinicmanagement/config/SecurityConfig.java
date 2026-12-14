@@ -81,6 +81,9 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                        // Admin Management Zone: Defense in Depth (kết hợp cùng @PreAuthorize("hasRole('ADMIN')"))
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+
                         // Clinical Privacy Rule: ADMIN không tự ý đọc hồ sơ bệnh án
                         .requestMatchers("/api/v1/clinical/**").hasAnyRole("DOCTOR", "PATIENT", "RECEPTIONIST")
 

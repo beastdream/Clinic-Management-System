@@ -30,20 +30,20 @@ public class AdminMasterDataService {
     private final ServiceItemRepository serviceItemRepository;
     private final ServicePriceRepository servicePriceRepository;
     private final ClinicRepository clinicRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final AdminAuditHelper auditHelper;
 
     public AdminMasterDataService(SpecialtyRepository specialtyRepository,
                                   RoomRepository roomRepository,
                                   ServiceItemRepository serviceItemRepository,
                                   ServicePriceRepository servicePriceRepository,
                                   ClinicRepository clinicRepository,
-                                  AuditLogRepository auditLogRepository) {
+                                  AdminAuditHelper auditHelper) {
         this.specialtyRepository = specialtyRepository;
         this.roomRepository = roomRepository;
         this.serviceItemRepository = serviceItemRepository;
         this.servicePriceRepository = servicePriceRepository;
         this.clinicRepository = clinicRepository;
-        this.auditLogRepository = auditLogRepository;
+        this.auditHelper = auditHelper;
     }
 
     // ==================== 1. CHUYÊN KHOA (SPECIALTIES) ====================
@@ -74,13 +74,15 @@ public class AdminMasterDataService {
         Specialty sp = specialtyRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chuyên khoa"));
 
+        Map<String, Object> oldState = Map.of("name", sp.getName(), "active", sp.isActive());
         sp.setName(req.name().trim());
         sp.setDescription(req.description() != null ? req.description().trim() : null);
         if (req.active() != null) {
             sp.setActive(req.active());
         }
         Specialty saved = specialtyRepository.save(sp);
-        recordAudit(adminUsername, "UPDATE", "specialties", saved.getId(), "Cập nhật chuyên khoa: " + saved.getName());
+        auditHelper.record(null, adminUsername, "UPDATE", "specialties", saved.getId(),
+                oldState, Map.of("code", saved.getCode(), "name", saved.getName(), "active", saved.isActive()));
         return saved;
     }
 
@@ -88,9 +90,11 @@ public class AdminMasterDataService {
     public Specialty toggleSpecialty(String id, String adminUsername) {
         Specialty sp = specialtyRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chuyên khoa"));
-        sp.setActive(!sp.isActive());
+        boolean oldActive = sp.isActive();
+        sp.setActive(!oldActive);
         Specialty saved = specialtyRepository.save(sp);
-        recordAudit(adminUsername, "UPDATE", "specialties", saved.getId(), "Đổi trạng thái chuyên khoa: " + (saved.isActive() ? "Kích hoạt" : "Ngưng"));
+        auditHelper.record(null, adminUsername, "UPDATE", "specialties", saved.getId(),
+                Map.of("active", oldActive), Map.of("code", saved.getCode(), "name", saved.getName(), "active", saved.isActive()));
         return saved;
     }
 
@@ -295,17 +299,39 @@ public class AdminMasterDataService {
         );
     }
 
+    @Transactional
+    public AdminServiceItemDto toggleService(String id, String adminUsername) {
+        ServiceItem item = serviceItemRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy dịch vụ"));
+        boolean oldActive = item.isActive();
+        item.setActive(!oldActive);
+        ServiceItem savedItem = serviceItemRepository.save(item);
+
+        auditHelper.record(null, adminUsername, "UPDATE", "services", savedItem.getId(),
+                Map.of("active", oldActive), Map.of("code", savedItem.getCode(), "name", savedItem.getName(), "active", savedItem.isActive()));
+
+        BigDecimal price = servicePriceRepository.findFirstByServiceIdAndActiveTrueOrderByEffectiveFromDesc(savedItem.getId())
+                .map(ServicePrice::getPrice)
+                .orElse(BigDecimal.ZERO);
+        String specName = savedItem.getSpecialtyId() != null
+                ? specialtyRepository.findById(savedItem.getSpecialtyId()).map(Specialty::getName).orElse("—")
+                : "Đa khoa";
+
+        return new AdminServiceItemDto(
+                savedItem.getId(),
+                savedItem.getCode(),
+                savedItem.getName(),
+                savedItem.getServiceType(),
+                savedItem.getDescription(),
+                savedItem.isActive(),
+                savedItem.getSpecialtyId(),
+                specName,
+                price
+        );
+    }
+
     private void recordAudit(String username, String action, String entityName, String entityId, String details) {
-        try {
-            AuditLog log = new AuditLog();
-            log.setUsername(username != null ? username : "admin");
-            log.setRoleName("ROLE_ADMIN");
-            log.setAction(action);
-            log.setEntityName(entityName);
-            log.setEntityId(entityId);
-            log.setNewValues("{\"details\":\"" + details + "\"}");
-            auditLogRepository.save(log);
-        } catch (Exception ignored) {}
+        auditHelper.record(null, username, action, entityName, entityId, null, Map.of("details", details));
     }
 }
 
