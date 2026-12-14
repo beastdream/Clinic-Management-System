@@ -4,7 +4,10 @@ import com.clinicmanagement.appointment.dto.AppointmentResponse;
 import com.clinicmanagement.appointment.dto.CreateAppointmentRequest;
 import com.clinicmanagement.appointment.service.AppointmentService;
 import com.clinicmanagement.billing.service.InvoiceService;
+import com.clinicmanagement.clinical.dto.DoctorPillarDtos.ServiceOrderDto;
+import com.clinicmanagement.clinical.dto.EncounterResponse;
 import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
+import com.clinicmanagement.clinical.service.ClinicalServiceOrderService;
 import com.clinicmanagement.clinical.service.EncounterService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
@@ -12,6 +15,7 @@ import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.patient.service.PatientService;
 import com.clinicmanagement.portal.dto.PortalDtos.BookAppointmentRequest;
+import com.clinicmanagement.portal.dto.PortalDtos.PortalServiceOrderResponse;
 import com.clinicmanagement.security.UserPrincipal;
 import com.clinicmanagement.staff.repository.StaffProfileRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +31,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.math.BigDecimal;
 import java.time.*;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
@@ -51,6 +56,7 @@ class PortalServiceTest {
     @Mock AppointmentService appointmentService;
     @Mock EncounterService encounterService;
     @Mock ClinicalPrescriptionService prescriptionService;
+    @Mock ClinicalServiceOrderService serviceOrderService;
     @Mock InvoiceService invoiceService;
 
     @InjectMocks PortalService portalService;
@@ -174,5 +180,57 @@ class PortalServiceTest {
                 "spec-1", null, nextMonday, LocalTime.of(10, 0), "Tái khám huyết áp")))
                 .isInstanceOf(BusinessException.class);
         verify(appointmentService, never()).createAppointment(any());
+    }
+
+    // ==================== KẾT QUẢ CẬN LÂM SÀNG ====================
+
+    private static EncounterResponse completedEncounter(String id, String patientId) {
+        EncounterResponse e = new EncounterResponse();
+        e.setId(id);
+        e.setPatientId(patientId);
+        e.setStatus("COMPLETED");
+        return e;
+    }
+
+    private static ServiceOrderDto order(String id, String patientId, String status, String results, Instant createdAt) {
+        return new ServiceOrderDto(id, "CD-" + id, "enc-a", patientId, "BN", "BN-001", "doc-1", "BS",
+                "svc-1", "Xét nghiệm " + id, BigDecimal.valueOf(100000), "ROUTINE", null, status,
+                results, results != null ? "Kết luận " + id : null, "doc-1",
+                LocalDateTime.of(2026, 12, 1, 9, 0), createdAt);
+    }
+
+    @Test
+    void serviceOrders_showResultsOnlyWhenCompleted_andSkipCancelledOrForeignOrders() {
+        linkUserToPatientA();
+        when(encounterService.getEncounterById(eq("enc-a"), eq(USER_ID), any()))
+                .thenReturn(completedEncounter("enc-a", PATIENT_A));
+        Instant t0 = Instant.parse("2026-12-01T01:00:00Z");
+        when(serviceOrderService.getServiceOrdersByEncounterId("enc-a")).thenReturn(List.of(
+                order("done", PATIENT_A, "COMPLETED", "Glucose 5.4 mmol/L", t0),
+                order("pending", PATIENT_A, "PROCESSING", "Kết quả nháp chưa duyệt", t0.plusSeconds(60)),
+                order("cancelled", PATIENT_A, "CANCELLED", null, t0.plusSeconds(120)),
+                order("foreign", PATIENT_B, "COMPLETED", "Không được lộ", t0.plusSeconds(180))));
+
+        List<PortalServiceOrderResponse> result = portalService.getEncounterServiceOrders("enc-a");
+
+        assertThat(result).extracting(PortalServiceOrderResponse::id).containsExactly("done", "pending");
+        assertThat(result.get(0).results()).isEqualTo("Glucose 5.4 mmol/L");
+        assertThat(result.get(0).conclusion()).isEqualTo("Kết luận done");
+        assertThat(result.get(1).results()).isNull();
+        assertThat(result.get(1).conclusion()).isNull();
+        assertThat(result.get(1).performedAt()).isNull();
+    }
+
+    @Test
+    void serviceOrders_ofAnotherPatientsEncounter_areDenied() {
+        linkUserToPatientA();
+        when(encounterService.getEncounterById(eq("enc-b"), eq(USER_ID), any()))
+                .thenThrow(new BusinessException(ErrorCode.DATA_OWNERSHIP_VIOLATION, "Không phải hồ sơ của bạn"));
+
+        assertThatThrownBy(() -> portalService.getEncounterServiceOrders("enc-b"))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.DATA_OWNERSHIP_VIOLATION);
+        verifyNoInteractions(serviceOrderService);
     }
 }

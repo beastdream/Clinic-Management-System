@@ -7,6 +7,7 @@ import com.clinicmanagement.inventory.dto.PharmacyDtos.*;
 import com.clinicmanagement.inventory.entity.InventoryTransaction;
 import com.clinicmanagement.inventory.entity.MedicineBatch;
 import com.clinicmanagement.inventory.entity.PurchaseOrder;
+import com.clinicmanagement.inventory.repository.DispensingPrescriptionRepository;
 import com.clinicmanagement.inventory.repository.InventoryTransactionRepository;
 import com.clinicmanagement.inventory.repository.MedicineBatchRepository;
 import com.clinicmanagement.inventory.repository.MedicineRepository;
@@ -40,19 +41,22 @@ public class InventoryQueryService {
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PharmacyMedicineService medicineService;
     private final PharmacyMapper mapper;
+    private final DispensingPrescriptionRepository dispensingRepository;
 
     public InventoryQueryService(MedicineBatchRepository batchRepository,
                                  InventoryTransactionRepository transactionRepository,
                                  MedicineRepository medicineRepository,
                                  PurchaseOrderRepository purchaseOrderRepository,
                                  PharmacyMedicineService medicineService,
-                                 PharmacyMapper mapper) {
+                                 PharmacyMapper mapper,
+                                 DispensingPrescriptionRepository dispensingRepository) {
         this.batchRepository = batchRepository;
         this.transactionRepository = transactionRepository;
         this.medicineRepository = medicineRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.medicineService = medicineService;
         this.mapper = mapper;
+        this.dispensingRepository = dispensingRepository;
     }
 
     @Transactional(readOnly = true)
@@ -109,6 +113,7 @@ public class InventoryQueryService {
                 expiring.size(),
                 expired.size(),
                 purchaseOrderRepository.countByStatus(PurchaseOrder.STATUS_DRAFT),
+                dispensingRepository.countPendingDispensing(),
                 transactionRepository.countByTransactionTypeAndCreatedAtGreaterThanEqual(
                         InventoryTransaction.TYPE_IMPORT,
                         today.atStartOfDay(PharmacyMapper.CLINIC_ZONE).toInstant()),

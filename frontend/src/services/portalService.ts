@@ -3,7 +3,7 @@ import { ApiResponse, PageResponse } from '@/types/api';
 import type { AppointmentItem } from '@/services/appointmentService';
 import type { Encounter, Prescription } from '@/types/clinical';
 import type { Invoice } from '@/types/billing';
-import type { PortalProfile, PortalSummary } from '@/types/portal';
+import type { PortalProfile, PortalServiceOrder, PortalSummary } from '@/types/portal';
 
 /**
  * Cổng bệnh nhân: không API nào gửi patientId - backend tự xác định bệnh nhân từ token đăng nhập.
@@ -37,6 +37,9 @@ export const portalService = {
   getEncounters: async () => (await apiClient.get<ApiResponse<Encounter[]>>('/portal/encounters')).data,
 
   getEncounter: async (id: string) => (await apiClient.get<ApiResponse<Encounter>>(`/portal/encounters/${id}`)).data,
+
+  getEncounterServiceOrders: async (id: string) =>
+    (await apiClient.get<ApiResponse<PortalServiceOrder[]>>(`/portal/encounters/${id}/service-orders`)).data,
 
   getPrescriptions: async () => (await apiClient.get<ApiResponse<Prescription[]>>('/portal/prescriptions')).data,
 

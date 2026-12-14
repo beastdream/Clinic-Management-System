@@ -7,7 +7,9 @@ import com.clinicmanagement.billing.dto.InvoiceResponse;
 import com.clinicmanagement.billing.service.InvoiceService;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.PrescriptionDto;
 import com.clinicmanagement.clinical.dto.EncounterResponse;
+import com.clinicmanagement.clinical.dto.DoctorPillarDtos.ServiceOrderDto;
 import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
+import com.clinicmanagement.clinical.service.ClinicalServiceOrderService;
 import com.clinicmanagement.clinical.service.EncounterService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
@@ -18,6 +20,7 @@ import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.patient.service.PatientService;
 import com.clinicmanagement.portal.dto.PortalDtos.BookAppointmentRequest;
+import com.clinicmanagement.portal.dto.PortalDtos.PortalServiceOrderResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.PortalSummaryResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.ProfileUpdateRequest;
 import com.clinicmanagement.security.SecurityContextHelper;
@@ -60,6 +63,8 @@ public class PortalService {
 
     private static final Set<String> UPCOMING_STATUSES = Set.of("PENDING", "CONFIRMED", "CHECKED_IN");
     private static final Set<String> CANCELLABLE_STATUSES = Set.of("PENDING", "CONFIRMED");
+    private static final String SERVICE_ORDER_COMPLETED = "COMPLETED";
+    private static final String SERVICE_ORDER_CANCELLED = "CANCELLED";
 
     private final PatientUserLinkRepository patientUserLinkRepository;
     private final StaffProfileRepository staffProfileRepository;
@@ -67,6 +72,7 @@ public class PortalService {
     private final AppointmentService appointmentService;
     private final EncounterService encounterService;
     private final ClinicalPrescriptionService prescriptionService;
+    private final ClinicalServiceOrderService serviceOrderService;
     private final InvoiceService invoiceService;
     private final Clock clock;
 
@@ -76,6 +82,7 @@ public class PortalService {
                          AppointmentService appointmentService,
                          EncounterService encounterService,
                          ClinicalPrescriptionService prescriptionService,
+                         ClinicalServiceOrderService serviceOrderService,
                          InvoiceService invoiceService) {
         this.patientUserLinkRepository = patientUserLinkRepository;
         this.staffProfileRepository = staffProfileRepository;
@@ -83,6 +90,7 @@ public class PortalService {
         this.appointmentService = appointmentService;
         this.encounterService = encounterService;
         this.prescriptionService = prescriptionService;
+        this.serviceOrderService = serviceOrderService;
         this.invoiceService = invoiceService;
         this.clock = Clock.system(CLINIC_ZONE);
     }
@@ -236,6 +244,28 @@ public class PortalService {
             throw new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND, "Bệnh án đang được bác sĩ hoàn thiện, vui lòng xem lại sau");
         }
         return encounter;
+    }
+
+    // ==================== KẾT QUẢ CẬN LÂM SÀNG ====================
+
+    /**
+     * Chỉ định cận lâm sàng của một lượt khám đã hoàn tất thuộc về bệnh nhân đang đăng nhập.
+     * Bỏ qua chỉ định đã hủy; chỉ trả kết quả/kết luận khi chỉ định đã có kết quả.
+     */
+    public List<PortalServiceOrderResponse> getEncounterServiceOrders(String encounterId) {
+        String patientId = currentPatientId();
+        getEncounter(encounterId); // kiểm tra quyền sở hữu + lượt khám đã hoàn tất
+        return serviceOrderService.getServiceOrdersByEncounterId(encounterId).stream()
+                .filter(o -> patientId.equals(o.patientId()))
+                .filter(o -> !SERVICE_ORDER_CANCELLED.equals(o.status()))
+                .sorted(Comparator.comparing(ServiceOrderDto::createdAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(o -> {
+                    boolean done = SERVICE_ORDER_COMPLETED.equals(o.status());
+                    return new PortalServiceOrderResponse(o.id(), o.orderCode(), o.serviceName(), o.priority(),
+                            o.status(), done ? o.results() : null, done ? o.conclusion() : null,
+                            done ? o.performedAt() : null, o.createdAt());
+                })
+                .toList();
     }
 
     // ==================== ĐƠN THUỐC ====================

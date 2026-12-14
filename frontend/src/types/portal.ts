@@ -60,6 +60,27 @@ export const USAGE_ROUTE_LABELS: Record<string, string> = {
   DUNG_NGOAI: 'Dùng ngoài',
 };
 
+/** Chỉ định cận lâm sàng (xét nghiệm, chẩn đoán hình ảnh...) của một lượt khám. */
+export interface PortalServiceOrder {
+  id: string;
+  orderCode: string;
+  serviceName: string;
+  priority?: string;
+  status: string;
+  results?: string;
+  conclusion?: string;
+  performedAt?: string;
+  orderedAt?: string;
+}
+
+export const SERVICE_ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ thanh toán',
+  PAID: 'Chờ thực hiện',
+  PROCESSING: 'Đang thực hiện',
+  COMPLETED: 'Đã có kết quả',
+  CANCELLED: 'Đã hủy',
+};
+
 export const GENDER_LABELS: Record<string, string> = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' };
 
 const vnPhone = /^(0|\+84)[0-9]{9,10}$/;

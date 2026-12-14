@@ -9,6 +9,7 @@ import {
   PackageCheck,
   PackageX,
   Pill,
+  Stethoscope,
   Wallet,
 } from 'lucide-react';
 import { pharmacyService } from '@/services/pharmacyService';
@@ -19,6 +20,7 @@ import { EmptyState, ErrorState } from '@/components/feedback/PageStates';
 import { formatDate, formatVND } from '@/lib/utils';
 import { unitLabel } from '@/types/pharmacy';
 import { ExpiryBadge } from './components/PharmacyBadges';
+import { useIsPharmacist } from './usePharmacyRole';
 
 /** Bảng điều khiển của Dược sĩ: cảnh báo hạn dùng, tồn tối thiểu, phiếu nhập chờ xử lý. */
 export const PharmacyDashboard: React.FC = () => {
@@ -28,10 +30,13 @@ export const PharmacyDashboard: React.FC = () => {
     refetchInterval: 60000,
   });
   const data = query.data?.data;
+  const isPharmacist = useIsPharmacist();
 
   const kpis = data
     ? [
-        { label: 'Thuốc đang kinh doanh', value: String(data.activeMedicines), icon: Pill, tone: 'bg-teal-50 text-teal-600', href: '/pharmacy/medicines' },
+        isPharmacist
+          ? { label: 'Đơn thuốc chờ cấp phát', value: String(data.pendingPrescriptions), icon: Stethoscope, tone: 'bg-teal-50 text-teal-600', href: '/pharmacy/dispensing' }
+          : { label: 'Thuốc đang kinh doanh', value: String(data.activeMedicines), icon: Pill, tone: 'bg-teal-50 text-teal-600', href: '/pharmacy/medicines' },
         { label: 'Dưới tồn tối thiểu', value: String(data.lowStockCount), icon: AlertTriangle, tone: 'bg-amber-50 text-amber-600', href: '/pharmacy/inventory?tab=alerts' },
         { label: 'Lô cận hạn (≤ 90 ngày)', value: String(data.expiringSoonBatchCount), icon: CalendarClock, tone: 'bg-orange-50 text-orange-600', href: '/pharmacy/inventory?tab=alerts' },
         { label: 'Lô quá hạn chờ hủy', value: String(data.expiredBatchCount), icon: PackageX, tone: 'bg-rose-50 text-rose-600', href: '/pharmacy/inventory?tab=alerts' },
@@ -50,7 +55,7 @@ export const PharmacyDashboard: React.FC = () => {
           </div>
           <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">Quản lý Dược & Kho thuốc</h1>
           <p className="max-w-2xl text-sm leading-relaxed text-teal-100">
-            Theo dõi tồn kho theo lô, cảnh báo hạn dùng (FEFO) và nhập kho từ nhà cung cấp.
+            Cấp phát thuốc theo đơn, theo dõi tồn kho theo lô, cảnh báo hạn dùng (FEFO) và nhập kho từ nhà cung cấp.
           </p>
         </div>
         <div className="pointer-events-none absolute -bottom-12 -right-12 h-64 w-64 rounded-full bg-white/5" />

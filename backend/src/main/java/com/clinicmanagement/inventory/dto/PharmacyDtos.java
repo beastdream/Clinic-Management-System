@@ -310,6 +310,7 @@ public final class PharmacyDtos {
             long expiringSoonBatchCount,
             long expiredBatchCount,
             long draftPurchaseOrders,
+            long pendingPrescriptions,
             long importsToday,
             BigDecimal usableStockValue,
             List<BatchResponse> expiringSoon,

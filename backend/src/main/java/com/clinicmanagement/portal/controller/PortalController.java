@@ -90,6 +90,13 @@ public class PortalController {
         return ResponseEntity.ok(ApiResponse.success(portalService.getEncounter(id)));
     }
 
+    @GetMapping("/encounters/{id}/service-orders")
+    @Operation(summary = "Kết quả cận lâm sàng của một lượt khám",
+            description = "Xét nghiệm / chẩn đoán hình ảnh được chỉ định trong lượt khám; kết quả chỉ hiển thị khi đã hoàn tất")
+    public ResponseEntity<ApiResponse<List<PortalServiceOrderResponse>>> serviceOrders(@PathVariable String id) {
+        return ResponseEntity.ok(ApiResponse.success(portalService.getEncounterServiceOrders(id)));
+    }
+
     // ---------- Đơn thuốc ----------
 
     @GetMapping("/prescriptions")

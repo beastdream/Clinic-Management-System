@@ -95,7 +95,8 @@ const navGroups: NavGroup[] = [
   {
     groupTitle: 'Dược & Kho Thuốc',
     items: [
-      { name: 'Danh mục thuốc', href: '/pharmacy/medicines', icon: Pill, badge: 'Dược sĩ', allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Cấp phát thuốc', href: '/pharmacy/dispensing', icon: Stethoscope, badge: 'Dược sĩ', allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Danh mục thuốc', href: '/pharmacy/medicines', icon: Pill, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Phiếu nhập kho', href: '/pharmacy/purchase-orders', icon: PackagePlus, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Tồn kho & Lô hạn dùng', href: '/pharmacy/inventory', icon: Boxes, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Nhà cung cấp', href: '/pharmacy/suppliers', icon: Truck, allowedRoles: ['ROLE_PHARMACIST'] },
