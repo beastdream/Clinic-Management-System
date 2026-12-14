@@ -11,6 +11,7 @@
 !**/.env.sample
 !**/.env.template
 
+
 # Local Spring Boot configuration
 **/application-local.yml
 **/application-local.yaml

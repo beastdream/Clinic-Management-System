@@ -4,6 +4,8 @@ import com.clinicmanagement.clinical.dto.DoctorPillarDtos.AllergyAlertDto;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.CreatePrescriptionRequest;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.PrescriptionDto;
 import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
+import com.clinicmanagement.common.exception.BusinessException;
+import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.ApiResponse;
 import com.clinicmanagement.security.SecurityContextHelper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,14 +35,16 @@ public class ClinicalPrescriptionController {
     public ResponseEntity<ApiResponse<PrescriptionDto>> createOrUpdatePrescription(
             @Valid @RequestBody CreatePrescriptionRequest request
     ) {
+        String currentUserId = SecurityContextHelper.getCurrentUserId()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String currentUsername = SecurityContextHelper.getCurrentUsername().orElse("doctor");
-        PrescriptionDto dto = prescriptionService.createOrUpdatePrescription(request, currentUsername);
+        PrescriptionDto dto = prescriptionService.createOrUpdatePrescription(request, currentUserId, currentUsername);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Kê đơn thuốc thành công", dto));
     }
 
     @GetMapping("/encounter/{encounterId}")
-    @PreAuthorize("hasAnyRole('DOCTOR', 'PHARMACIST', 'CASHIER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'PHARMACIST', 'CASHIER')")
     @Operation(summary = "Lấy thông tin đơn thuốc của một lượt khám")
     public ResponseEntity<ApiResponse<PrescriptionDto>> getPrescriptionByEncounterId(
             @PathVariable String encounterId
@@ -51,7 +55,7 @@ public class ClinicalPrescriptionController {
     }
 
     @GetMapping("/patient/{patientId}/past")
-    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @PreAuthorize("hasRole('DOCTOR')")
     @Operation(summary = "Lấy các đơn thuốc trước đây của bệnh nhân (phục vụ tái kê đơn 1-click)")
     public ResponseEntity<ApiResponse<List<PrescriptionDto>>> getPastPrescriptions(
             @PathVariable String patientId
@@ -60,7 +64,7 @@ public class ClinicalPrescriptionController {
     }
 
     @PostMapping("/check-allergy")
-    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @PreAuthorize("hasRole('DOCTOR')")
     @Operation(summary = "Kiểm tra rủi ro dị ứng thuốc đối chiếu với hồ sơ bệnh nhân")
     public ResponseEntity<ApiResponse<AllergyAlertDto>> checkAllergy(
             @RequestParam String patientId,

@@ -71,7 +71,7 @@ public class ClinicalServiceOrderService {
     /**
      * Bác sĩ chỉ định dịch vụ kỹ thuật / cận lâm sàng (Lab test, Siêu âm, X-quang...)
      */
-    public ServiceOrderDto createServiceOrder(CreateServiceOrderRequest request, String currentUsername) {
+    public ServiceOrderDto createServiceOrder(CreateServiceOrderRequest request, String currentUserId, String currentUsername) {
         Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(request.encounterId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
 
@@ -79,11 +79,10 @@ public class ClinicalServiceOrderService {
             throw new BusinessException(ErrorCode.ENCOUNTER_ALREADY_COMPLETED, "Ca khám đã hoàn tất và khóa bệnh án, không thể chỉ định thêm");
         }
 
+        StaffProfile doctor = verifyAssignedDoctor(encounter, currentUserId, "Bác sĩ chỉ được chỉ định cận lâm sàng cho lượt khám do mình phụ trách");
+
         Patient patient = patientRepository.findByIdAndDeletedAtIsNull(encounter.getPatientId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
-
-        StaffProfile doctor = staffProfileRepository.findById(encounter.getDoctorId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.DOCTOR_NOT_FOUND));
 
         ServiceItem serviceItem = serviceItemRepository.findById(request.serviceId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy dịch vụ: " + request.serviceId()));
@@ -109,7 +108,7 @@ public class ClinicalServiceOrderService {
         // Tự động đẩy vào hóa đơn viện phí nếu có hóa đơn UNPAID cho ca khám
         linkToBillingInvoice(encounter, patient, serviceItem, price);
 
-        recordAudit(currentUsername, "CREATE_SERVICE_ORDER", "service_orders", saved.getId(),
+        recordAudit(currentUserId, currentUsername, "CREATE_SERVICE_ORDER", "service_orders", saved.getId(),
                 "Chỉ định dịch vụ " + serviceItem.getName() + " cho ca khám " + encounter.getEncounterCode());
 
         return mapToDto(saved, patient, doctor);
@@ -130,11 +129,22 @@ public class ClinicalServiceOrderService {
     }
 
     /**
-     * Cập nhật kết quả chỉ định cận lâm sàng (do Bác sĩ hoặc Kỹ thuật viên nhập)
+     * Cập nhật kết quả chỉ định cận lâm sàng (do Bác sĩ phụ trách nhập)
      */
-    public ServiceOrderDto updateServiceOrderResult(String orderId, UpdateServiceOrderResultRequest request, String currentUsername) {
+    public ServiceOrderDto updateServiceOrderResult(String orderId, UpdateServiceOrderResultRequest request, String currentUserId, String currentUsername) {
         ServiceOrder order = serviceOrderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chỉ định dịch vụ"));
+
+        if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Chỉ định dịch vụ đã bị hủy, không thể nhập kết quả");
+        }
+
+        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(order.getEncounterId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
+        if ("COMPLETED".equalsIgnoreCase(encounter.getStatus())) {
+            throw new BusinessException(ErrorCode.ENCOUNTER_ALREADY_COMPLETED, "Ca khám đã hoàn tất và khóa bệnh án, không thể chỉnh sửa kết quả chỉ định");
+        }
+        StaffProfile currentDoctor = verifyAssignedDoctor(encounter, currentUserId, "Chỉ bác sĩ phụ trách mới được nhập kết quả cho ca khám này");
 
         if (request.results() != null) {
             order.setResults(request.results());
@@ -149,11 +159,11 @@ public class ClinicalServiceOrderService {
         }
 
         order.setPerformedAt(LocalDateTime.now());
-        staffProfileRepository.findByUserId(currentUsername).ifPresent(staff -> order.setPerformedBy(staff.getId()));
+        order.setPerformedBy(currentDoctor.getId());
 
         ServiceOrder saved = serviceOrderRepository.save(order);
 
-        recordAudit(currentUsername, "UPDATE_SERVICE_ORDER_RESULT", "service_orders", saved.getId(),
+        recordAudit(currentUserId, currentUsername, "UPDATE_SERVICE_ORDER_RESULT", "service_orders", saved.getId(),
                 "Cập nhật kết quả chỉ định " + saved.getOrderCode() + ": " + saved.getConclusion());
 
         Patient patient = patientRepository.findByIdAndDeletedAtIsNull(saved.getPatientId()).orElse(null);
@@ -164,9 +174,16 @@ public class ClinicalServiceOrderService {
     /**
      * Hủy chỉ định cận lâm sàng (khi chưa thực hiện)
      */
-    public void deleteServiceOrder(String orderId, String currentUsername) {
+    public void deleteServiceOrder(String orderId, String currentUserId, String currentUsername) {
         ServiceOrder order = serviceOrderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chỉ định dịch vụ"));
+
+        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(order.getEncounterId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
+        if ("COMPLETED".equalsIgnoreCase(encounter.getStatus())) {
+            throw new BusinessException(ErrorCode.ENCOUNTER_ALREADY_COMPLETED, "Ca khám đã hoàn tất và khóa bệnh án, không thể hủy chỉ định");
+        }
+        verifyAssignedDoctor(encounter, currentUserId, "Chỉ bác sĩ phụ trách mới được hủy chỉ định của ca khám này");
 
         if ("COMPLETED".equalsIgnoreCase(order.getStatus())) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Dịch vụ đã hoàn tất thực hiện và có kết quả, không thể hủy");
@@ -175,8 +192,17 @@ public class ClinicalServiceOrderService {
         order.setStatus("CANCELLED");
         serviceOrderRepository.save(order);
 
-        recordAudit(currentUsername, "CANCEL_SERVICE_ORDER", "service_orders", order.getId(),
+        recordAudit(currentUserId, currentUsername, "CANCEL_SERVICE_ORDER", "service_orders", order.getId(),
                 "Hủy chỉ định dịch vụ " + order.getOrderCode());
+    }
+
+    private StaffProfile verifyAssignedDoctor(Encounter encounter, String currentUserId, String deniedMessage) {
+        StaffProfile currentDoctor = staffProfileRepository.findByUserId(currentUserId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.DOCTOR_NOT_FOUND, "Chỉ bác sĩ mới có quyền thực hiện thao tác này"));
+        if (!encounter.getDoctorId().equals(currentDoctor.getId())) {
+            throw new BusinessException(ErrorCode.DATA_OWNERSHIP_VIOLATION, deniedMessage);
+        }
+        return currentDoctor;
     }
 
     private void linkToBillingInvoice(Encounter encounter, Patient patient, ServiceItem serviceItem, BigDecimal price) {
@@ -247,8 +273,9 @@ public class ClinicalServiceOrderService {
         return String.format("CD-%s-%03d", dateStr, count);
     }
 
-    private void recordAudit(String username, String action, String entityName, String entityId, String detail) {
+    private void recordAudit(String userId, String username, String action, String entityName, String entityId, String detail) {
         AuditLog log = new AuditLog();
+        log.setUserId(userId);
         log.setUsername(username != null ? username : "doctor");
         log.setRoleName("ROLE_DOCTOR");
         log.setAction(action);
