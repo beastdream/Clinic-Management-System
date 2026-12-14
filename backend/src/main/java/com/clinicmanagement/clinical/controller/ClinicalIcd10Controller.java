@@ -16,7 +16,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/clinical/icd10")
-@PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+@PreAuthorize("hasRole('DOCTOR')")
 @Tag(name = "Clinical ICD-10", description = "Tra cứu danh mục mã bệnh chẩn đoán quốc tế ICD-10 chuẩn y tế")
 public class ClinicalIcd10Controller {
 

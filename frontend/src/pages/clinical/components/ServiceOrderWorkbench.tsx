@@ -171,12 +171,12 @@ export const ServiceOrderWorkbench: React.FC<ServiceOrderWorkbenchProps> = ({
               </Button>
             )}
 
-            {orders.length > 0 && (
+            {orders.some((o) => o.status !== 'CANCELLED') && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => onPrintOrders(orders)}
+                onClick={() => onPrintOrders(orders.filter((o) => o.status !== 'CANCELLED'))}
                 className="text-xs h-8 gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-50"
               >
                 <Printer className="h-3.5 w-3.5 text-slate-600" />

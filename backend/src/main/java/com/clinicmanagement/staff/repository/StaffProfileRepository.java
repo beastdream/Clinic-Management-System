@@ -16,6 +16,6 @@ public interface StaffProfileRepository extends JpaRepository<StaffProfile, Stri
 
     boolean existsByStaffCode(String staffCode);
 
-    @Query("SELECT COUNT(s) FROM StaffProfile s WHERE s.staffCode LIKE 'NV-BS%'")
+    @Query("SELECT COUNT(DISTINCT s.id) FROM StaffProfile s, com.clinicmanagement.user.entity.User u JOIN u.roles r WHERE u.id = s.userId AND r.code = 'ROLE_DOCTOR'")
     long countDoctors();
 }

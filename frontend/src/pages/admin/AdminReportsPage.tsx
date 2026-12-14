@@ -74,7 +74,7 @@ export const AdminReportsPage: React.FC = () => {
     csvContent += `Tổng số Chuyên khoa:;${summaryData?.totalSpecialties || 0}\n`;
     csvContent += `Tổng số Phòng ban:;${summaryData?.totalRooms || 0}\n`;
     csvContent += `Tổng dịch vụ kỹ thuật:;${summaryData?.totalServices || 0}\n`;
-    csvContent += `Tổng lượt khám hoàn tất:;${summaryData?.totalEncounters || 0}\n\n`;
+    csvContent += `Tổng số lượt khám:;${summaryData?.totalEncounters || 0}\n\n`;
 
     // Section 2: Specialty Stats
     csvContent += 'PHÂN BỐ LƯỢT KHÁM THEO CHUYÊN KHOA;\n';
@@ -106,7 +106,8 @@ export const AdminReportsPage: React.FC = () => {
   };
 
   const getRoleLabelVi = (role: string) => {
-    switch (role) {
+    const normalized = role.startsWith('ROLE_') ? role : `ROLE_${role}`;
+    switch (normalized) {
       case 'ROLE_DOCTOR':
         return 'Bác Sĩ Điều Trị';
       case 'ROLE_RECEPTIONIST':
@@ -117,8 +118,6 @@ export const AdminReportsPage: React.FC = () => {
         return 'Dược Sĩ Kho Thuốc';
       case 'ROLE_ADMIN':
         return 'Quản Trị Viên (Admin)';
-      case 'ROLE_NURSE':
-        return 'Điều Dưỡng / KTV';
       default:
         return role;
     }
@@ -300,8 +299,8 @@ export const AdminReportsPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <div className="w-full bg-gray-200 rounded-full h-2">
                                 <div
-                                  className="bg-teal-600 h-2 rounded-full"
-                                  style={{ width: `${Math.min(100, Math.max(5, percent))}%` }}
+                                  className="bg-teal-600 h-2 rounded-full transition-all"
+                                  style={{ width: `${percent > 0 ? Math.min(100, Math.max(4, percent)) : 0}%` }}
                                 />
                               </div>
                               <span className="text-xs font-semibold text-gray-600 w-8">{percent}%</span>

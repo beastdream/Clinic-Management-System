@@ -365,6 +365,16 @@ public class AuthService {
         String userId = tokenProvider.getUserIdFromToken(refreshToken);
         UserPrincipal principal = (UserPrincipal) userDetailsService.loadUserById(userId);
 
+        if (!principal.isAccountNonLocked()) {
+            throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+        }
+        if (!principal.isEnabled()) {
+            throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
+        }
+        if (systemSettingService.isMaintenanceMode() && !principal.getRoles().contains("ROLE_ADMIN")) {
+            throw new BusinessException(ErrorCode.SYSTEM_MAINTENANCE_MODE, systemSettingService.getMaintenanceMessage());
+        }
+
         String newAccessToken = tokenProvider.generateAccessToken(principal);
 
         return AuthResponse.builder()

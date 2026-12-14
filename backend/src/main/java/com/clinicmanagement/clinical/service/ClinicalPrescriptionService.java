@@ -20,15 +20,33 @@ import com.clinicmanagement.staff.repository.StaffProfileRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 @Transactional
 public class ClinicalPrescriptionService {
+
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Set<String> IGNORED_ALLERGY_PHRASES = Set.of(
+            "khong", "khong co", "chua ghi nhan", "khong ghi nhan", "none", "no", "n/a", "binh thuong"
+    );
+    private static final Map<String, Set<String>> CROSS_REACTIVITY_GROUPS = Map.of(
+            "Nhóm Penicillin / Beta-lactam", Set.of("penicillin", "amoxicillin", "amox", "ampicillin", "augmentin", "cloxacillin", "oxacillin", "beta-lactam", "betalactam"),
+            "Nhóm Aspirin / NSAID", Set.of("aspirin", "nsaid", "ibuprofen", "diclofenac", "meloxicam", "naproxen", "piroxicam", "celecoxib", "ketorolac"),
+            "Nhóm Cephalosporin", Set.of("cephalosporin", "cefixim", "cefuroxim", "cephalexin", "ceftriaxon", "cefaclor", "cefpodoxim", "cefdinir"),
+            "Nhóm Sulfonamide", Set.of("sulfa", "sulfonamide", "sulfamethoxazol", "cotrimoxazol", "biseptol"),
+            "Nhóm Macrolide", Set.of("macrolide", "erythromycin", "azithromycin", "clarithromycin")
+    );
 
     private final PrescriptionRepository prescriptionRepository;
     private final PrescriptionItemRepository prescriptionItemRepository;
@@ -59,7 +77,7 @@ public class ClinicalPrescriptionService {
     /**
      * Tạo mới hoặc cập nhật toàn bộ đơn thuốc cho ca khám
      */
-    public PrescriptionDto createOrUpdatePrescription(CreatePrescriptionRequest request, String currentUsername) {
+    public PrescriptionDto createOrUpdatePrescription(CreatePrescriptionRequest request, String currentUserId, String currentUsername) {
         Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(request.encounterId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
 
@@ -67,8 +85,14 @@ public class ClinicalPrescriptionService {
             throw new BusinessException(ErrorCode.ENCOUNTER_ALREADY_COMPLETED, "Ca khám đã hoàn tất và khóa bệnh án, không thể sửa đơn thuốc");
         }
 
-        StaffProfile doctor = staffProfileRepository.findById(encounter.getDoctorId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.DOCTOR_NOT_FOUND));
+        StaffProfile currentDoctor = staffProfileRepository.findByUserId(currentUserId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.DOCTOR_NOT_FOUND, "Chỉ bác sĩ mới có quyền kê đơn thuốc"));
+
+        if (!encounter.getDoctorId().equals(currentDoctor.getId())) {
+            throw new BusinessException(ErrorCode.DATA_OWNERSHIP_VIOLATION, "Bác sĩ chỉ được kê đơn cho lượt khám do mình phụ trách");
+        }
+
+        StaffProfile doctor = currentDoctor;
 
         Patient patient = patientRepository.findByIdAndDeletedAtIsNull(encounter.getPatientId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
@@ -116,7 +140,7 @@ public class ClinicalPrescriptionService {
         Prescription saved = prescriptionRepository.save(prescription);
 
         // Ghi nhận Audit Log
-        recordAudit(currentUsername, "CREATE_PRESCRIPTION", "prescriptions", saved.getId(),
+        recordAudit(currentUserId, currentUsername, "CREATE_PRESCRIPTION", "prescriptions", saved.getId(),
                 "Kê đơn thuốc " + saved.getPrescriptionCode() + " cho ca khám " + encounter.getEncounterCode());
 
         return mapToDto(saved, patient, doctor);
@@ -150,7 +174,9 @@ public class ClinicalPrescriptionService {
     }
 
     /**
-     * Kiểm tra an toàn dị ứng thuốc dựa trên hồ sơ bệnh nhân
+     * Kiểm tra an toàn dị ứng thuốc dựa trên hồ sơ bệnh nhân.
+     * Hỗ trợ tách nhiều tác nhân dị ứng, chuẩn hóa tiếng Việt không dấu, đối chiếu 2 chiều theo tên thuốc/hoạt chất
+     * và nhận diện dị ứng chéo các nhóm thuốc phổ biến (Penicillin/Beta-lactam, Aspirin/NSAID, Cephalosporin...).
      */
     @Transactional(readOnly = true)
     public AllergyAlertDto checkAllergySafety(String patientId, List<String> medicineIds) {
@@ -158,20 +184,25 @@ public class ClinicalPrescriptionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
 
         String allergies = patient.getAllergies();
-        if (allergies == null || allergies.trim().isBlank()) {
+        List<String> allergenTokens = extractAllergenTokens(allergies);
+        if (allergenTokens.isEmpty()) {
             return new AllergyAlertDto(false, "Bệnh nhân không có ghi nhận tiền sử dị ứng thuốc.", List.of());
         }
 
-        String allergiesLower = allergies.toLowerCase();
-        List<String> matchedAlerts = new ArrayList<>();
+        Set<String> matchedAlerts = new LinkedHashSet<>();
 
         for (String medId : medicineIds) {
             medicineRepository.findById(medId).ifPresent(med -> {
-                String nameLower = med.getName().toLowerCase();
-                String genericLower = med.getGenericName() != null ? med.getGenericName().toLowerCase() : "";
+                String medNameNorm = normalizeText(med.getName());
+                String medGenericNorm = normalizeText(med.getGenericName());
+                String combinedMed = (medNameNorm + " " + medGenericNorm).trim();
 
-                if (allergiesLower.contains(nameLower) || (!genericLower.isEmpty() && allergiesLower.contains(genericLower))) {
-                    matchedAlerts.add(med.getName() + " (Hoạt chất: " + med.getGenericName() + ")");
+                String matchedReason = findAllergyMatch(allergenTokens, medNameNorm, medGenericNorm, combinedMed);
+                if (matchedReason != null) {
+                    String genericInfo = (med.getGenericName() != null && !med.getGenericName().isBlank())
+                            ? " (Hoạt chất: " + med.getGenericName() + ")"
+                            : "";
+                    matchedAlerts.add(med.getName() + genericInfo + " — " + matchedReason);
                 }
             });
         }
@@ -179,12 +210,74 @@ public class ClinicalPrescriptionService {
         if (!matchedAlerts.isEmpty()) {
             return new AllergyAlertDto(
                     true,
-                    "CẢNH BÁO NGUY HIỂM: Phát hiện thuốc kê trùng khớp với tiền sử dị ứng đã ghi nhận của bệnh nhân (" + allergies + ")!",
-                    matchedAlerts
+                    "CẢNH BÁO NGUY HIỂM: Phát hiện thuốc kê trùng khớp hoặc dị ứng chéo với tiền sử dị ứng của bệnh nhân (" + allergies + ")!",
+                    new ArrayList<>(matchedAlerts)
             );
         }
 
         return new AllergyAlertDto(false, "An toàn: Không phát hiện xung đột dị ứng.", List.of());
+    }
+
+    private List<String> extractAllergenTokens(String rawAllergies) {
+        if (rawAllergies == null || rawAllergies.isBlank()) {
+            return List.of();
+        }
+        String normalizedFull = normalizeText(rawAllergies);
+        if (IGNORED_ALLERGY_PHRASES.contains(normalizedFull)) {
+            return List.of();
+        }
+        String[] segments = rawAllergies.split("[,;/\\n+|]+");
+        List<String> tokens = new ArrayList<>();
+        for (String seg : segments) {
+            String cleaned = normalizeText(seg)
+                    .replaceAll("\\b(di ung|tien su|khang sinh|nhom thuoc|thuoc|nhom|bi|voi|co|cac loai)\\b", " ")
+                    .replaceAll("[^a-z0-9\\s-]", " ")
+                    .replaceAll("\\s+", " ")
+                    .trim();
+            if (cleaned.length() >= 3 && !IGNORED_ALLERGY_PHRASES.contains(cleaned)) {
+                tokens.add(cleaned);
+                for (String word : cleaned.split("\\s+")) {
+                    if (word.length() >= 4 && !tokens.contains(word)) {
+                        tokens.add(word);
+                    }
+                }
+            }
+        }
+        return tokens;
+    }
+
+    private String findAllergyMatch(List<String> allergenTokens, String medNameNorm, String medGenericNorm, String combinedMed) {
+        for (String token : allergenTokens) {
+            if ((!medNameNorm.isEmpty() && (medNameNorm.contains(token) || token.contains(medNameNorm)))
+                    || (!medGenericNorm.isEmpty() && (medGenericNorm.contains(token) || token.contains(medGenericNorm)))) {
+                return "Trùng khớp tác nhân \"" + token + "\"";
+            }
+        }
+        for (Map.Entry<String, Set<String>> group : CROSS_REACTIVITY_GROUPS.entrySet()) {
+            boolean allergenInGroup = allergenTokens.stream()
+                    .anyMatch(token -> group.getValue().stream().anyMatch(kw -> token.contains(kw) || kw.contains(token)));
+            if (!allergenInGroup) {
+                continue;
+            }
+            boolean medInGroup = group.getValue().stream().anyMatch(combinedMed::contains);
+            if (medInGroup) {
+                return "Nguy cơ dị ứng chéo (" + group.getKey() + ")";
+            }
+        }
+        return null;
+    }
+
+    private String normalizeText(String input) {
+        if (input == null || input.isBlank()) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return COMBINING_MARKS.matcher(decomposed)
+                .replaceAll("")
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT)
+                .trim();
     }
 
     private PrescriptionDto mapToDto(Prescription p, Patient patient, StaffProfile doctor) {
@@ -233,8 +326,9 @@ public class ClinicalPrescriptionService {
         return String.format("DT-%s-%03d", dateStr, count);
     }
 
-    private void recordAudit(String username, String action, String entityName, String entityId, String detail) {
+    private void recordAudit(String userId, String username, String action, String entityName, String entityId, String detail) {
         AuditLog log = new AuditLog();
+        log.setUserId(userId);
         log.setUsername(username != null ? username : "doctor");
         log.setRoleName("ROLE_DOCTOR");
         log.setAction(action);

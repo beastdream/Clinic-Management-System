@@ -108,5 +108,12 @@ public class AdminMasterDataController {
         String admin = SecurityContextHelper.getCurrentUsername().orElse("admin");
         return ResponseEntity.ok(ApiResponse.success("Cập nhật dịch vụ thành công", masterDataService.updateService(id, req, admin)));
     }
+
+    @PutMapping("/services/{id}/toggle")
+    @Operation(summary = "Bật / Tắt trạng thái dịch vụ")
+    public ResponseEntity<ApiResponse<AdminServiceItemDto>> toggleService(@PathVariable String id) {
+        String admin = SecurityContextHelper.getCurrentUsername().orElse("admin");
+        return ResponseEntity.ok(ApiResponse.success("Cập nhật trạng thái dịch vụ thành công", masterDataService.toggleService(id, admin)));
+    }
 }
 
