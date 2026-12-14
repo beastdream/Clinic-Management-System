@@ -92,85 +92,229 @@ export const PatientEmrTimelineModal: React.FC<PatientEmrTimelineModalProps> = (
                 </div>
               )}
 
-              {/* Box 2: Visual Vital Trends Graph */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Activity className="h-4 w-4 text-teal-600" />
-                    <h3 className="font-bold text-sm text-slate-800">
-                      Diễn Tiến Sinh Hiệu Qua Các Lần Khám ({vitalTrends.length} mốc thời gian)
-                    </h3>
+              {/* Box 2: Visual Vital Trends Graphs (Blood Pressure & BMI) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Chart 2A: Blood Pressure Trend */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-rose-600" />
+                      <h3 className="font-bold text-sm text-slate-800">
+                        Diễn Tiến Huyết Áp (mmHg)
+                      </h3>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px]">
+                      <span className="flex items-center gap-1 font-medium text-rose-600">
+                        <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                        Tâm thu
+                      </span>
+                      <span className="flex items-center gap-1 font-medium text-blue-600">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
+                        Tâm trương
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-rose-600">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                      HA Tâm Thu (Systolic)
-                    </span>
-                    <span className="flex items-center gap-1.5 font-medium text-blue-600">
-                      <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block" />
-                      HA Tâm Trương (Diastolic)
-                    </span>
-                    <span className="flex items-center gap-1.5 font-medium text-teal-600">
-                      <span className="w-2.5 h-2.5 rounded-full bg-teal-500 inline-block" />
-                      BMI
-                    </span>
-                  </div>
+
+                  {(() => {
+                    const bpPoints = vitalTrends.filter((p) => p.systolicBp != null && p.diastolicBp != null);
+                    if (bpPoints.length === 0) {
+                      return (
+                        <div className="py-10 text-center text-xs text-slate-400 italic">
+                          Chưa có dữ liệu huyết áp được ghi nhận
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="overflow-x-auto">
+                        <div className="min-w-[260px] h-44 flex items-end justify-between gap-3 pt-7 pb-1 border-b border-slate-200 relative">
+                          {bpPoints.map((point) => {
+                            const systolic = point.systolicBp!;
+                            const diastolic = point.diastolicBp!;
+                            const sysHeightPercent = Math.min(100, Math.max(18, ((systolic - 50) / 150) * 100));
+                            const diaHeightPercent = Math.min(100, Math.max(12, ((diastolic - 40) / 120) * 100));
+                            const isHighBp = systolic >= 140 || diastolic >= 90;
+
+                            return (
+                              <div
+                                key={point.encounterId}
+                                className="flex-1 flex flex-col items-center justify-end h-full group relative"
+                              >
+                                <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 bg-slate-900 text-white text-[10px] p-1.5 rounded shadow-lg pointer-events-none whitespace-nowrap z-10 font-mono">
+                                  <div>HA: {point.bloodPressure} mmHg</div>
+                                  <div>Mạch: {point.heartRate ?? '—'} bpm • Nhiệt: {point.temperature ?? '—'}°C</div>
+                                </div>
+
+                                <div className={`text-[10px] font-mono font-bold mb-1 ${isHighBp ? 'text-rose-600' : 'text-slate-600'}`}>
+                                  {systolic}/{diastolic}
+                                </div>
+
+                                <div className="flex items-end gap-1 w-full max-w-[36px] justify-center flex-1">
+                                  <div
+                                    className={`w-3.5 rounded-t transition-all shadow-xs ${isHighBp ? 'bg-rose-600' : 'bg-rose-500'}`}
+                                    style={{ height: `${sysHeightPercent}%` }}
+                                    title={`Tâm thu: ${systolic} mmHg`}
+                                  />
+                                  <div
+                                    className="w-3.5 rounded-t bg-blue-500 group-hover:bg-blue-600 transition-all shadow-xs"
+                                    style={{ height: `${diaHeightPercent}%` }}
+                                    title={`Tâm trương: ${diastolic} mmHg`}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="min-w-[260px] flex justify-between gap-3 text-[10px] font-mono text-slate-500 mt-1.5">
+                          {bpPoints.map((point) => (
+                            <div key={point.encounterId} className="flex-1 text-center truncate">
+                              {new Date(point.encounterDateTime).toLocaleDateString('vi-VN', {
+                                day: '2-digit',
+                                month: '2-digit',
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                {vitalTrends.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-slate-400 italic">Chưa có chỉ số sinh hiệu</div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <div className="min-w-[500px] h-48 flex items-end justify-between gap-3 pt-6 pb-2 border-b border-slate-200">
-                      {vitalTrends.map((point) => {
-                        const systolic = point.systolicBp || 120;
-                        const diastolic = point.diastolicBp || 80;
-                        const sysHeightPercent = Math.min(100, Math.max(20, ((systolic - 60) / 140) * 100));
-                        const diaHeightPercent = Math.min(100, Math.max(15, ((diastolic - 40) / 100) * 100));
-
-                        return (
-                          <div
-                            key={point.encounterId}
-                            className="flex-1 flex flex-col items-center justify-end h-full group relative"
-                          >
-                            {/* Tooltip on hover */}
-                            <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-10 bg-slate-900 text-white text-[10px] p-1.5 rounded shadow-lg pointer-events-none whitespace-nowrap z-10 font-mono">
-                              <div>HA: {point.bloodPressure || '—'} mmHg</div>
-                              <div>Mạch: {point.heartRate || '—'} bpm • BMI: {point.bmi || '—'}</div>
-                            </div>
-
-                            {/* Dual Bars for BP */}
-                            <div className="flex items-end gap-1 w-full max-w-[36px] justify-center">
-                              <div
-                                className="w-3 rounded-t bg-rose-500 group-hover:bg-rose-600 transition-all shadow-xs"
-                                style={{ height: `${sysHeightPercent}%` }}
-                                title={`Tâm thu: ${systolic}`}
-                              />
-                              <div
-                                className="w-3 rounded-t bg-blue-500 group-hover:bg-blue-600 transition-all shadow-xs"
-                                style={{ height: `${diaHeightPercent}%` }}
-                                title={`Tâm trương: ${diastolic}`}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
+                {/* Chart 2B: BMI Trend SVG Line Chart */}
+                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="h-4 w-4 text-teal-600" />
+                      <h3 className="font-bold text-sm text-slate-800">
+                        Diễn Tiến Chỉ Số BMI (kg/m²)
+                      </h3>
                     </div>
-
-                    {/* Timeline date axis */}
-                    <div className="min-w-[500px] flex justify-between gap-3 text-[10px] font-mono text-slate-500 mt-2">
-                      {vitalTrends.map((point) => (
-                        <div key={point.encounterId} className="flex-1 text-center truncate">
-                          {new Date(point.encounterDateTime).toLocaleDateString('vi-VN', {
-                            day: '2-digit',
-                            month: '2-digit',
-                          })}
-                          <div className="font-bold text-slate-700">{point.bloodPressure || '—'}</div>
-                        </div>
-                      ))}
+                    <div className="flex items-center gap-2 text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                        Chuẩn: 18.5–22.9
+                      </span>
                     </div>
                   </div>
-                )}
+
+                  {(() => {
+                    const bmiPoints = vitalTrends.filter((p) => p.bmi != null);
+                    if (bmiPoints.length === 0) {
+                      return (
+                        <div className="py-10 text-center text-xs text-slate-400 italic">
+                          Chưa có dữ liệu chiều cao & cân nặng để tính BMI
+                        </div>
+                      );
+                    }
+
+                    const svgW = 360;
+                    const svgH = 160;
+                    const padX = 28;
+                    const padTop = 20;
+                    const padBottom = 22;
+                    const minBmi = Math.min(15, ...bmiPoints.map((p) => p.bmi!)) - 1;
+                    const maxBmi = Math.max(28, ...bmiPoints.map((p) => p.bmi!)) + 2;
+                    const toY = (val: number) =>
+                      svgH - padBottom - ((val - minBmi) / (maxBmi - minBmi)) * (svgH - padTop - padBottom);
+                    const toX = (idx: number) =>
+                      bmiPoints.length === 1
+                        ? svgW / 2
+                        : padX + (idx / (bmiPoints.length - 1)) * (svgW - padX * 2);
+
+                    const normalTopY = toY(22.9);
+                    const normalBottomY = toY(18.5);
+                    const polylinePoints = bmiPoints.map((p, i) => `${toX(i)},${toY(p.bmi!)}`).join(' ');
+
+                    const classifyBmi = (v: number) => {
+                      if (v < 18.5) return { label: 'Gầy', color: '#2563eb' };
+                      if (v < 23) return { label: 'Bình thường', color: '#0d9488' };
+                      if (v < 25) return { label: 'Thừa cân', color: '#d97706' };
+                      return { label: 'Béo phì', color: '#e11d48' };
+                    };
+
+                    return (
+                      <div className="space-y-2">
+                        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-44 overflow-visible">
+                          {/* Shaded Normal BMI Band (18.5 - 22.9) */}
+                          <rect
+                            x={padX - 8}
+                            y={normalTopY}
+                            width={svgW - (padX - 8) * 2}
+                            height={Math.max(0, normalBottomY - normalTopY)}
+                            fill="#ccfbf1"
+                            fillOpacity={0.5}
+                            rx={4}
+                          />
+                          <line x1={padX - 8} y1={normalTopY} x2={svgW - padX + 8} y2={normalTopY} stroke="#14b8a6" strokeDasharray="3 3" strokeWidth={1} />
+                          <line x1={padX - 8} y1={normalBottomY} x2={svgW - padX + 8} y2={normalBottomY} stroke="#14b8a6" strokeDasharray="3 3" strokeWidth={1} />
+
+                          {/* Trend Line */}
+                          {bmiPoints.length > 1 && (
+                            <polyline
+                              fill="none"
+                              stroke="#0f766e"
+                              strokeWidth={2.5}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              points={polylinePoints}
+                            />
+                          )}
+
+                          {/* Data Points */}
+                          {bmiPoints.map((p, idx) => {
+                            const x = toX(idx);
+                            const y = toY(p.bmi!);
+                            const status = classifyBmi(p.bmi!);
+                            return (
+                              <g key={p.encounterId}>
+                                <circle cx={x} cy={y} r={5} fill={status.color} stroke="#ffffff" strokeWidth={2} />
+                                <text
+                                  x={x}
+                                  y={y - 9}
+                                  textAnchor="middle"
+                                  fontSize="10"
+                                  fontWeight="700"
+                                  fill={status.color}
+                                  className="font-mono"
+                                >
+                                  {p.bmi!.toFixed(1)}
+                                </text>
+                                <text
+                                  x={x}
+                                  y={svgH - 4}
+                                  textAnchor="middle"
+                                  fontSize="9"
+                                  fill="#64748b"
+                                  className="font-mono"
+                                >
+                                  {new Date(p.encounterDateTime).toLocaleDateString('vi-VN', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                  })}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </svg>
+
+                        {/* Latest BMI Summary */}
+                        {(() => {
+                          const latest = bmiPoints[bmiPoints.length - 1];
+                          const info = classifyBmi(latest.bmi!);
+                          return (
+                            <div className="flex items-center justify-between text-[11px] bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                              <span className="text-slate-600">
+                                Gần nhất: <strong>{latest.weight ?? '—'} kg</strong> / <strong>{latest.height ?? '—'} cm</strong>
+                              </span>
+                              <span className="font-bold" style={{ color: info.color }}>
+                                BMI {latest.bmi!.toFixed(1)} ({info.label})
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
 
               {/* Box 3: Longitudinal Past Encounters Timeline */}

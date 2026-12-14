@@ -1,7 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { Prescription, ServiceOrder } from '@/types/clinical';
 import { Button } from '@/components/ui/Button';
+
+function useMedicalPrintMode() {
+  useEffect(() => {
+    document.body.classList.add('printing-medical-sheet');
+    return () => {
+      document.body.classList.remove('printing-medical-sheet');
+    };
+  }, []);
+}
 
 interface PrintPrescriptionModalProps {
   prescription: Prescription;
@@ -12,13 +21,15 @@ export const PrintPrescriptionModal: React.FC<PrintPrescriptionModalProps> = ({
   prescription,
   onClose,
 }) => {
+  useMedicalPrintMode();
+
   const handlePrint = () => {
     window.print();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:static print:bg-white print:p-0 print:block">
+      <div className="printable-medical-sheet bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden print:max-h-none print:overflow-visible print:shadow-none print:rounded-none">
         {/* Actions Toolbar (Hidden on print) */}
         <div className="px-6 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0 print:hidden">
           <div className="flex items-center gap-2">
@@ -168,15 +179,18 @@ export const PrintServiceOrdersModal: React.FC<PrintServiceOrdersModalProps> = (
   doctorName,
   onClose,
 }) => {
+  useMedicalPrintMode();
+
   const formatVND = (amount: number) => {
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
   };
 
-  const totalAmount = orders.reduce((sum, ord) => sum + (ord.price || 0), 0);
+  const activeOrders = orders.filter((ord) => ord.status !== 'CANCELLED');
+  const totalAmount = activeOrders.reduce((sum, ord) => sum + (ord.price || 0), 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in print:static print:bg-white print:p-0 print:block">
+      <div className="printable-medical-sheet bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden print:max-h-none print:overflow-visible print:shadow-none print:rounded-none">
         {/* Actions Toolbar */}
         <div className="px-6 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0 print:hidden">
           <div className="flex items-center gap-2">
@@ -207,7 +221,7 @@ export const PrintServiceOrdersModal: React.FC<PrintServiceOrdersModalProps> = (
             </div>
             <div className="text-right">
               <div className="font-mono font-bold text-sm text-slate-800">
-                {orders[0]?.orderCode || 'CD-CLS'}
+                {activeOrders[0]?.orderCode || 'CD-CLS'}
               </div>
               <p className="text-[10px] text-slate-500">Mã BN: {patientCode}</p>
             </div>
@@ -247,7 +261,7 @@ export const PrintServiceOrdersModal: React.FC<PrintServiceOrdersModalProps> = (
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {orders.map((ord, idx) => (
+                {activeOrders.map((ord, idx) => (
                   <tr key={ord.id}>
                     <td className="px-3 py-2 text-center font-bold">{idx + 1}</td>
                     <td className="px-3 py-2 font-semibold">{ord.serviceName}</td>

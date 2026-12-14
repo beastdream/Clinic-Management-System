@@ -65,7 +65,7 @@ export const ClinicalEncountersPage: React.FC = () => {
   const [height, setHeight] = useState<string>('');
 
   // Modals for 6 clinical pillars
-  const [isOpenEmrModal, setIsOpenEmrModal] = useState(false);
+  const [emrPatientId, setEmrPatientId] = useState<string | null>(null);
   const [printingPrescription, setPrintingPrescription] = useState<Prescription | null>(null);
   const [printingOrders, setPrintingOrders] = useState<ServiceOrder[] | null>(null);
 
@@ -223,6 +223,13 @@ export const ClinicalEncountersPage: React.FC = () => {
   const handleSaveDraft = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedEncounter) return;
+    if (!chiefComplaint.trim()) {
+      setAlertMessage({
+        type: 'error',
+        message: 'Vui lòng nhập triệu chứng / lý do đến khám trước khi lưu phiếu.',
+      });
+      return;
+    }
 
     updateEncounterMutation.mutate({
       id: selectedEncounter.id,
@@ -555,7 +562,7 @@ export const ClinicalEncountersPage: React.FC = () => {
               </CardContent>
             </Card>
           ) : (
-            <form onSubmit={handleSaveDraft} className="space-y-6">
+            <div className="space-y-6">
               {/* Patient Banner */}
               <div className="rounded-xl border border-teal-200 bg-gradient-to-r from-teal-50/80 via-white to-slate-50 p-5 shadow-sm">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -601,7 +608,7 @@ export const ClinicalEncountersPage: React.FC = () => {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setIsOpenEmrModal(true)}
+                      onClick={() => setEmrPatientId(selectedEncounter.patientId)}
                       className="text-xs h-8 gap-1.5 border-teal-300 text-teal-800 hover:bg-teal-50"
                       title="Xem biểu đồ diễn tiến sinh hiệu và bệnh sử qua các lần khám"
                     >
@@ -977,8 +984,9 @@ export const ClinicalEncountersPage: React.FC = () => {
                   ) : (
                     <>
                       <Button
-                        type="submit"
+                        type="button"
                         variant="outline"
+                        onClick={() => handleSaveDraft()}
                         disabled={updateEncounterMutation.isPending}
                         className="gap-2 text-xs border-teal-300 text-teal-800 hover:bg-teal-50"
                       >
@@ -998,7 +1006,7 @@ export const ClinicalEncountersPage: React.FC = () => {
                   )}
                 </div>
               </div>
-            </form>
+            </div>
           )}
 
           {/* Modal: Confirm Complete Encounter */}
@@ -1269,20 +1277,35 @@ export const ClinicalEncountersPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedEncounter(viewDetailModal);
-                      setViewDetailModal(null);
-                      setActiveTab('encounter');
-                    }}
-                    className="gap-1.5 text-xs text-teal-700 hover:bg-teal-50 border-teal-200"
-                  >
-                    <ArrowRight className="h-3.5 w-3.5" />
-                    Mở phiếu khám này
-                  </Button>
+                <div className="flex justify-between items-center pt-3 border-t border-slate-100 flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedEncounter(viewDetailModal);
+                        setViewDetailModal(null);
+                        setActiveTab('encounter');
+                      }}
+                      className="gap-1.5 text-xs text-teal-700 hover:bg-teal-50 border-teal-200"
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" />
+                      Mở phiếu khám này
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const patId = viewDetailModal.patientId;
+                        setViewDetailModal(null);
+                        setEmrPatientId(patId);
+                      }}
+                      className="gap-1.5 text-xs text-indigo-700 hover:bg-indigo-50 border-indigo-200"
+                    >
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      Bệnh án dọc & Sinh hiệu
+                    </Button>
+                  </div>
 
                   <div className="flex gap-2">
                     <Button
@@ -1310,10 +1333,10 @@ export const ClinicalEncountersPage: React.FC = () => {
       )}
 
       {/* Modals for 6 Clinical Pillars */}
-      {isOpenEmrModal && selectedEncounter && (
+      {emrPatientId && (
         <PatientEmrTimelineModal
-          patientId={selectedEncounter.patientId}
-          onClose={() => setIsOpenEmrModal(false)}
+          patientId={emrPatientId}
+          onClose={() => setEmrPatientId(null)}
         />
       )}
 

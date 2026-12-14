@@ -4,6 +4,8 @@ import com.clinicmanagement.clinical.dto.DoctorPillarDtos.CreateServiceOrderRequ
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.ServiceOrderDto;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.UpdateServiceOrderResultRequest;
 import com.clinicmanagement.clinical.service.ClinicalServiceOrderService;
+import com.clinicmanagement.common.exception.BusinessException;
+import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.ApiResponse;
 import com.clinicmanagement.security.SecurityContextHelper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,14 +35,16 @@ public class ClinicalServiceOrderController {
     public ResponseEntity<ApiResponse<ServiceOrderDto>> createServiceOrder(
             @Valid @RequestBody CreateServiceOrderRequest request
     ) {
+        String currentUserId = SecurityContextHelper.getCurrentUserId()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String currentUsername = SecurityContextHelper.getCurrentUsername().orElse("doctor");
-        ServiceOrderDto dto = serviceOrderService.createServiceOrder(request, currentUsername);
+        ServiceOrderDto dto = serviceOrderService.createServiceOrder(request, currentUserId, currentUsername);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Chỉ định dịch vụ kỹ thuật thành công", dto));
     }
 
     @GetMapping("/encounter/{encounterId}")
-    @PreAuthorize("hasAnyRole('DOCTOR', 'CASHIER', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('DOCTOR', 'CASHIER')")
     @Operation(summary = "Lấy danh sách các chỉ định kỹ thuật của một ca khám")
     public ResponseEntity<ApiResponse<List<ServiceOrderDto>>> getServiceOrdersByEncounterId(
             @PathVariable String encounterId
@@ -49,14 +53,16 @@ public class ClinicalServiceOrderController {
     }
 
     @PutMapping("/{orderId}/results")
-    @PreAuthorize("hasAnyRole('DOCTOR', 'ADMIN')")
+    @PreAuthorize("hasRole('DOCTOR')")
     @Operation(summary = "Cập nhật kết quả xét nghiệm / chẩn đoán hình ảnh")
     public ResponseEntity<ApiResponse<ServiceOrderDto>> updateServiceOrderResult(
             @PathVariable String orderId,
             @RequestBody UpdateServiceOrderResultRequest request
     ) {
+        String currentUserId = SecurityContextHelper.getCurrentUserId()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String currentUsername = SecurityContextHelper.getCurrentUsername().orElse("doctor");
-        ServiceOrderDto dto = serviceOrderService.updateServiceOrderResult(orderId, request, currentUsername);
+        ServiceOrderDto dto = serviceOrderService.updateServiceOrderResult(orderId, request, currentUserId, currentUsername);
         return ResponseEntity.ok(ApiResponse.success("Cập nhật kết quả thành công", dto));
     }
 
@@ -64,8 +70,10 @@ public class ClinicalServiceOrderController {
     @PreAuthorize("hasRole('DOCTOR')")
     @Operation(summary = "Hủy chỉ định dịch vụ kỹ thuật chưa thực hiện")
     public ResponseEntity<ApiResponse<Void>> deleteServiceOrder(@PathVariable String orderId) {
+        String currentUserId = SecurityContextHelper.getCurrentUserId()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String currentUsername = SecurityContextHelper.getCurrentUsername().orElse("doctor");
-        serviceOrderService.deleteServiceOrder(orderId, currentUsername);
+        serviceOrderService.deleteServiceOrder(orderId, currentUserId, currentUsername);
         return ResponseEntity.ok(ApiResponse.success("Hủy chỉ định thành công", null));
     }
 }

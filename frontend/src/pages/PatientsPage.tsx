@@ -15,7 +15,8 @@ import {
   ChevronRight,
   ShieldAlert,
   UserCheck,
-  Stethoscope
+  Stethoscope,
+  TrendingUp
 } from 'lucide-react';
 import { 
   patientService, 
@@ -27,6 +28,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
+import { PatientEmrTimelineModal } from '@/pages/clinical/components/PatientEmrTimelineModal';
 
 export const PatientsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -42,6 +44,7 @@ export const PatientsPage: React.FC = () => {
   const [editingPatient, setEditingPatient] = useState<PatientItem | null>(null);
   const [viewingPatient, setViewingPatient] = useState<PatientItem | null>(null);
   const [deletingPatient, setDeletingPatient] = useState<PatientItem | null>(null);
+  const [emrPatientId, setEmrPatientId] = useState<string | null>(null);
 
   // Form notification state
   const [alertMessage, setAlertMessage] = useState<{
@@ -907,20 +910,35 @@ export const PatientsPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex justify-between items-center pt-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    const patId = viewingPatient.id;
-                    setViewingPatient(null);
-                    navigate(`/clinical?patientId=${patId}`);
-                  }}
-                  className="gap-1.5 text-xs text-teal-700 border-teal-200 hover:bg-teal-50"
-                >
-                  <Stethoscope className="h-3.5 w-3.5" />
-                  Xem lịch sử khám bệnh
-                </Button>
+              <div className="flex justify-between items-center pt-2 flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const patId = viewingPatient.id;
+                      setViewingPatient(null);
+                      setEmrPatientId(patId);
+                    }}
+                    className="gap-1.5 text-xs text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                  >
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    Bệnh án dọc & Sinh hiệu (EMR)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const patId = viewingPatient.id;
+                      setViewingPatient(null);
+                      navigate(`/clinical?patientId=${patId}`);
+                    }}
+                    className="gap-1.5 text-xs text-teal-700 border-teal-200 hover:bg-teal-50"
+                  >
+                    <Stethoscope className="h-3.5 w-3.5" />
+                    Xem lịch sử khám bệnh
+                  </Button>
+                </div>
                 <Button
                   size="sm"
                   variant="outline"
@@ -979,6 +997,13 @@ export const PatientsPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {emrPatientId && (
+        <PatientEmrTimelineModal
+          patientId={emrPatientId}
+          onClose={() => setEmrPatientId(null)}
+        />
       )}
     </div>
   );
