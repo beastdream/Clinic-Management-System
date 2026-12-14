@@ -16,7 +16,9 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "app.jwt.secret=VGVzdE9ubHlKd3RTZWNyZXRLZXlGb3JJbnRlZ3JhdGlvblRlc3RzMjAyNkNsaW5pY01hbmFnZW1lbnRTeXN0ZW0="
+})
 @ActiveProfiles("dev")
 class ClinicManagementApplicationTests {
 
