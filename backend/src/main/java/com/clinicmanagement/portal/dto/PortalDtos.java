@@ -88,4 +88,17 @@ public final class PortalDtos {
             LocalDateTime performedAt,
             Instant orderedAt
     ) {}
+
+    /** Thông báo của bệnh nhân: xác nhận đặt lịch, nhắc lịch khám, hủy lịch. */
+    public record PortalNotificationResponse(
+            String id,
+            String type,
+            String title,
+            String message,
+            String appointmentId,
+            boolean read,
+            Instant createdAt
+    ) {}
+
+    public record PortalNotificationCount(long unread) {}
 }

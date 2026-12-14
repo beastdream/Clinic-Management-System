@@ -11,6 +11,7 @@ import com.clinicmanagement.clinical.service.ClinicalServiceOrderService;
 import com.clinicmanagement.clinical.service.EncounterService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.notification.service.PatientNotificationService;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.patient.service.PatientService;
@@ -58,6 +59,7 @@ class PortalServiceTest {
     @Mock ClinicalPrescriptionService prescriptionService;
     @Mock ClinicalServiceOrderService serviceOrderService;
     @Mock InvoiceService invoiceService;
+    @Mock PatientNotificationService notificationService;
 
     @InjectMocks PortalService portalService;
 
@@ -115,6 +117,7 @@ class PortalServiceTest {
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.DATA_OWNERSHIP_VIOLATION);
         verify(appointmentService, never()).cancelAppointment(anyString(), anyString());
+        verifyNoInteractions(notificationService);
     }
 
     @Test
@@ -150,6 +153,39 @@ class PortalServiceTest {
         assertThat(captor.getValue().getPatientId()).isEqualTo(PATIENT_A);
         assertThat(captor.getValue().getAppointmentType()).isEqualTo("ONLINE_PORTAL");
         assertThat(captor.getValue().getShift()).isEqualTo("MORNING");
+        verify(notificationService).notifyAppointmentBooked("new");
+    }
+
+    @Test
+    void booking_succeedsEvenWhenNotificationFails() {
+        linkUserToPatientA();
+        when(appointmentService.getAppointments(isNull(), isNull(), isNull(), eq(PATIENT_A), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+        when(appointmentService.createAppointment(any())).thenAnswer(inv -> {
+            CreateAppointmentRequest r = inv.getArgument(0);
+            return appointment("new", r.getPatientId(), LocalDateTime.of(r.getAppointmentDate(), r.getAppointmentTime()), "CONFIRMED");
+        });
+        when(notificationService.notifyAppointmentBooked("new")).thenThrow(new IllegalStateException("DB tạm thời lỗi"));
+        LocalDate nextMonday = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+
+        AppointmentResponse created = portalService.bookAppointment(new BookAppointmentRequest(
+                "spec-1", null, nextMonday, LocalTime.of(9, 0), "Đau họng, sốt nhẹ 2 ngày"));
+
+        assertThat(created.getId()).isEqualTo("new");
+    }
+
+    @Test
+    void cancellingOwnAppointment_createsCancellationNotification() {
+        linkUserToPatientA();
+        LocalDateTime start = LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(2);
+        when(appointmentService.getAppointmentById("apt-a"))
+                .thenReturn(appointment("apt-a", PATIENT_A, start, "CONFIRMED"));
+        when(appointmentService.cancelAppointment(eq("apt-a"), anyString()))
+                .thenReturn(appointment("apt-a", PATIENT_A, start, "CANCELLED"));
+
+        portalService.cancelAppointment("apt-a", "Bận việc đột xuất");
+
+        verify(notificationService).notifyAppointmentCancelled("apt-a", "Bận việc đột xuất");
     }
 
     @Test

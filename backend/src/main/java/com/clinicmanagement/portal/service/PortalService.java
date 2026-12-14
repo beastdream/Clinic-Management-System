@@ -14,12 +14,15 @@ import com.clinicmanagement.clinical.service.EncounterService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.notification.entity.PatientNotification;
+import com.clinicmanagement.notification.service.PatientNotificationService;
 import com.clinicmanagement.patient.dto.PatientResponse;
 import com.clinicmanagement.patient.dto.UpdatePatientRequest;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.patient.service.PatientService;
 import com.clinicmanagement.portal.dto.PortalDtos.BookAppointmentRequest;
+import com.clinicmanagement.portal.dto.PortalDtos.PortalNotificationResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.PortalServiceOrderResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.PortalSummaryResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.ProfileUpdateRequest;
@@ -74,6 +77,7 @@ public class PortalService {
     private final ClinicalPrescriptionService prescriptionService;
     private final ClinicalServiceOrderService serviceOrderService;
     private final InvoiceService invoiceService;
+    private final PatientNotificationService notificationService;
     private final Clock clock;
 
     public PortalService(PatientUserLinkRepository patientUserLinkRepository,
@@ -83,7 +87,8 @@ public class PortalService {
                          EncounterService encounterService,
                          ClinicalPrescriptionService prescriptionService,
                          ClinicalServiceOrderService serviceOrderService,
-                         InvoiceService invoiceService) {
+                         InvoiceService invoiceService,
+                         PatientNotificationService notificationService) {
         this.patientUserLinkRepository = patientUserLinkRepository;
         this.staffProfileRepository = staffProfileRepository;
         this.patientService = patientService;
@@ -92,6 +97,7 @@ public class PortalService {
         this.prescriptionService = prescriptionService;
         this.serviceOrderService = serviceOrderService;
         this.invoiceService = invoiceService;
+        this.notificationService = notificationService;
         this.clock = Clock.system(CLINIC_ZONE);
     }
 
@@ -204,6 +210,12 @@ public class PortalService {
 
         AppointmentResponse created = appointmentService.createAppointment(create);
         log.info("Bệnh nhân đặt lịch trực tuyến thành công: [{}]", created.getAppointmentCode());
+        try {
+            notificationService.notifyAppointmentBooked(created.getId());
+        } catch (RuntimeException ex) {
+            // Lịch hẹn đã được lưu: lỗi gửi thông báo không được làm hỏng thao tác đặt lịch
+            log.warn("Không tạo được thông báo đặt lịch [{}]: {}", created.getAppointmentCode(), ex.getMessage());
+        }
         return created;
     }
 
@@ -222,7 +234,40 @@ public class PortalService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "Chỉ được hủy lịch trước giờ hẹn ít nhất 2 giờ. Vui lòng gọi điện cho phòng khám để được hỗ trợ");
         }
-        return appointmentService.cancelAppointment(appointmentId, "[Bệnh nhân hủy qua Portal] " + reason.trim());
+        AppointmentResponse cancelled = appointmentService.cancelAppointment(appointmentId,
+                "[Bệnh nhân hủy qua Portal] " + reason.trim());
+        try {
+            notificationService.notifyAppointmentCancelled(appointmentId, reason);
+        } catch (RuntimeException ex) {
+            log.warn("Không tạo được thông báo hủy lịch [{}]: {}", appointment.getAppointmentCode(), ex.getMessage());
+        }
+        return cancelled;
+    }
+
+    // ==================== THÔNG BÁO ====================
+
+    public PageResponse<PortalNotificationResponse> getNotifications(boolean unreadOnly, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return PageResponse.from(notificationService.list(currentPatientId(), unreadOnly, pageable)
+                .map(PortalService::toNotificationResponse));
+    }
+
+    public long getUnreadNotificationCount() {
+        return notificationService.unreadCount(currentPatientId());
+    }
+
+    public PortalNotificationResponse markNotificationRead(String notificationId) {
+        return toNotificationResponse(notificationService.markRead(currentPatientId(), notificationId));
+    }
+
+    public int markAllNotificationsRead() {
+        return notificationService.markAllRead(currentPatientId());
+    }
+
+    private static PortalNotificationResponse toNotificationResponse(PatientNotification n) {
+        return new PortalNotificationResponse(n.getId(), n.getType(), n.getTitle(), n.getMessage(),
+                n.getAppointmentId(), n.isRead(), n.getCreatedAt());
     }
 
     // ==================== HỒ SƠ KHÁM BỆNH ====================

@@ -122,4 +122,34 @@ public class PortalController {
     public ResponseEntity<ApiResponse<InvoiceResponse>> invoice(@PathVariable String id) {
         return ResponseEntity.ok(ApiResponse.success(portalService.getInvoice(id)));
     }
+
+    // ---------- Thông báo / nhắc lịch ----------
+
+    @GetMapping("/notifications")
+    @Operation(summary = "Thông báo của tôi", description = "Xác nhận đặt lịch, nhắc lịch khám trước 24 giờ, thông báo hủy lịch")
+    public ResponseEntity<ApiResponse<PageResponse<PortalNotificationResponse>>> notifications(
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.success(portalService.getNotifications(unreadOnly, page, size)));
+    }
+
+    @GetMapping("/notifications/unread-count")
+    @Operation(summary = "Số thông báo chưa đọc")
+    public ResponseEntity<ApiResponse<PortalNotificationCount>> unreadNotificationCount() {
+        return ResponseEntity.ok(ApiResponse.success(new PortalNotificationCount(portalService.getUnreadNotificationCount())));
+    }
+
+    @PatchMapping("/notifications/read-all")
+    @Operation(summary = "Đánh dấu tất cả thông báo đã đọc")
+    public ResponseEntity<ApiResponse<PortalNotificationCount>> markAllNotificationsRead() {
+        portalService.markAllNotificationsRead();
+        return ResponseEntity.ok(ApiResponse.success("Đã đánh dấu tất cả thông báo là đã đọc", new PortalNotificationCount(0)));
+    }
+
+    @PatchMapping("/notifications/{id}/read")
+    @Operation(summary = "Đánh dấu một thông báo đã đọc")
+    public ResponseEntity<ApiResponse<PortalNotificationResponse>> markNotificationRead(@PathVariable String id) {
+        return ResponseEntity.ok(ApiResponse.success(portalService.markNotificationRead(id)));
+    }
 }

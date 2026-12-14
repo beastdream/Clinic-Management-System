@@ -108,13 +108,13 @@
 
 | STT | Hạng mục / Tính năng | Vai trò liên quan | Trạng thái |
 | :---: | :--- | :--- | :---: |
-| 7.1 | Flyway Migration `V6__init_notifications.sql` | Developer | `NOT STARTED` |
+| 7.1 | Flyway Migration `V13__init_patient_notifications.sql` (patient_notifications, UNIQUE appointment_id + type) | Developer | `COMPLETE` |
 | 7.2 | Đăng ký & Đăng nhập Cổng Bệnh nhân (Tự phục vụ) — đăng ký tự tạo hồ sơ bệnh nhân và liên kết tài khoản (phân hệ Auth) | PATIENT | `COMPLETE` |
 | 7.3 | Đặt lịch khám Bệnh trực tuyến trên Portal (`/portal/appointments`) | PATIENT | `COMPLETE` |
 | 7.4 | Tra cứu Lịch sử Khám bệnh, Chẩn đoán & Kết quả CLS (`/portal/records`; kết quả CLS chỉ hiện khi chỉ định đã hoàn tất) | PATIENT | `COMPLETE` |
 | 7.5 | Xem Đơn thuốc điện tử & Hướng dẫn sử dụng thuốc (`/portal/prescriptions`) | PATIENT | `COMPLETE` |
 | 7.6 | Tra cứu Hóa đơn Viện phí & Xem Biên lai điện tử (`/portal/invoices`) | PATIENT | `COMPLETE` |
-| 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám | PATIENT, RECEPTIONIST | `NOT STARTED` |
+| 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám (phía bệnh nhân: xác nhận đặt lịch, nhắc lịch tự động trước 24 giờ mỗi 15 phút, thông báo hủy lịch, email khi có SMTP; chưa có màn hình cho Tiếp tân và SMS) | PATIENT, RECEPTIONIST | `IN PROGRESS` |
 | 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) — `/api/v1/portal/**` đã hoàn tất (patientId lấy từ token); còn thiếu kiểm tra ở `PatientService.getPatientById` và `InvoiceService.searchInvoices` (phân hệ Patient/Billing) | PATIENT | `IN PROGRESS` |
 
 ---

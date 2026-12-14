@@ -19,7 +19,8 @@ import {
   Boxes,
   CalendarPlus,
   ClipboardList,
-  UserRound
+  UserRound,
+  Bell
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { authService } from '@/services/authService';
@@ -106,6 +107,7 @@ const navGroups: NavGroup[] = [
     groupTitle: 'Cổng Bệnh Nhân',
     items: [
       { name: 'Lịch hẹn của tôi', href: '/portal/appointments', icon: CalendarPlus, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Thông báo', href: '/portal/notifications', icon: Bell, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Kết quả khám', href: '/portal/records', icon: ClipboardList, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Đơn thuốc', href: '/portal/prescriptions', icon: Pill, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Hóa đơn viện phí', href: '/portal/invoices', icon: Receipt, allowedRoles: ['ROLE_PATIENT'] },

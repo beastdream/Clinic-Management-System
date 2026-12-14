@@ -31,6 +31,7 @@ import { PortalRecordsPage } from '@/pages/patient/PortalRecordsPage';
 import { PortalPrescriptionsPage } from '@/pages/patient/PortalPrescriptionsPage';
 import { PortalInvoicesPage } from '@/pages/patient/PortalInvoicesPage';
 import { PortalProfilePage } from '@/pages/patient/PortalProfilePage';
+import { PortalNotificationsPage } from '@/pages/patient/PortalNotificationsPage';
 
 /** Dược sĩ thao tác; Admin chỉ xem (backend chặn ghi bằng @PreAuthorize hasRole('PHARMACIST')). */
 const PHARMACY_ROLES = ['ROLE_PHARMACIST', 'ROLE_ADMIN'];
@@ -222,6 +223,7 @@ export const AppRoutes: React.FC = () => {
         {portalRoute('portal/prescriptions', <PortalPrescriptionsPage />)}
         {portalRoute('portal/invoices', <PortalInvoicesPage />)}
         {portalRoute('portal/profile', <PortalProfilePage />)}
+        {portalRoute('portal/notifications', <PortalNotificationsPage />)}
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
