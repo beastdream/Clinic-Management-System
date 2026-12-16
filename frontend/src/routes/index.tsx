@@ -25,12 +25,14 @@ import { PharmacyMedicinesPage } from '@/pages/pharmacy/PharmacyMedicinesPage';
 import { PharmacySuppliersPage } from '@/pages/pharmacy/PharmacySuppliersPage';
 import { PurchaseOrdersPage } from '@/pages/pharmacy/PurchaseOrdersPage';
 import { InventoryPage } from '@/pages/pharmacy/InventoryPage';
+import { DispensingPage } from '@/pages/pharmacy/DispensingPage';
 import { PortalHomePage } from '@/pages/patient/PortalHomePage';
 import { PortalAppointmentsPage } from '@/pages/patient/PortalAppointmentsPage';
 import { PortalRecordsPage } from '@/pages/patient/PortalRecordsPage';
 import { PortalPrescriptionsPage } from '@/pages/patient/PortalPrescriptionsPage';
 import { PortalInvoicesPage } from '@/pages/patient/PortalInvoicesPage';
 import { PortalProfilePage } from '@/pages/patient/PortalProfilePage';
+import { PortalNotificationsPage } from '@/pages/patient/PortalNotificationsPage';
 
 /** Dược sĩ thao tác; Admin chỉ xem (backend chặn ghi bằng @PreAuthorize hasRole('PHARMACIST')). */
 const PHARMACY_ROLES = ['ROLE_PHARMACIST', 'ROLE_ADMIN'];
@@ -212,6 +214,18 @@ export const AppRoutes: React.FC = () => {
         {pharmacyRoute('pharmacy/suppliers', <PharmacySuppliersPage />)}
         {pharmacyRoute('pharmacy/purchase-orders', <PurchaseOrdersPage />)}
         {pharmacyRoute('pharmacy/inventory', <InventoryPage />)}
+        {/* Cấp phát thuốc: CHỈ DƯỢC SĨ (có chẩn đoán & dị ứng của bệnh nhân -> Admin không được xem) */}
+        <Route
+          path="pharmacy/dispensing"
+          element={
+            <RoleGuard
+              allowedRoles={['ROLE_PHARMACIST']}
+              deniedMessage="Chỉ Dược sĩ mới được truy cập quầy cấp phát thuốc (màn hình có thông tin chẩn đoán và dị ứng của bệnh nhân)."
+            >
+              <DispensingPage />
+            </RoleGuard>
+          }
+        />
 
         {/* Cổng thông tin bệnh nhân */}
         {portalRoute('portal', <PortalHomePage />)}
@@ -220,6 +234,7 @@ export const AppRoutes: React.FC = () => {
         {portalRoute('portal/prescriptions', <PortalPrescriptionsPage />)}
         {portalRoute('portal/invoices', <PortalInvoicesPage />)}
         {portalRoute('portal/profile', <PortalProfilePage />)}
+        {portalRoute('portal/notifications', <PortalNotificationsPage />)}
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

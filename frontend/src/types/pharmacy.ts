@@ -174,10 +174,103 @@ export interface PharmacyDashboard {
   expiringSoonBatchCount: number;
   expiredBatchCount: number;
   draftPurchaseOrders: number;
+  pendingPrescriptions: number;
   importsToday: number;
   usableStockValue: number;
   expiringSoon: MedicineBatch[];
   lowStock: MedicineStock[];
+}
+
+// ==================== CẤP PHÁT THUỐC THEO ĐƠN ====================
+
+export type DispensingStatus = 'ACTIVE' | 'DISPENSED';
+
+export interface FefoAllocationLine {
+  batchId: string;
+  batchCode: string;
+  expiryDate: string;
+  quantity: number;
+}
+
+export interface DispensingQueueItem {
+  prescriptionId: string;
+  prescriptionCode: string;
+  status: string;
+  prescribedAt: string;
+  diagnosis?: string;
+  patientId: string;
+  patientName?: string;
+  patientCode?: string;
+  doctorName?: string;
+  itemCount: number;
+  dispenseCode?: string;
+  dispensedAt?: string;
+}
+
+export interface DispensingLine {
+  prescriptionItemId: string;
+  medicineId: string;
+  medicineName: string;
+  unit: string;
+  quantity: number;
+  morningDose?: string;
+  noonDose?: string;
+  eveningDose?: string;
+  nightDose?: string;
+  usageTiming?: string;
+  usageRoute?: string;
+  daysCount?: number;
+  instructions?: string;
+  availableQuantity: number;
+  sufficient: boolean;
+  allocations: FefoAllocationLine[];
+  estimatedAmount?: number;
+}
+
+export interface DispensedBatchLine {
+  medicineId: string;
+  medicineName: string;
+  unit: string;
+  batchCode: string;
+  expiryDate: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+}
+
+export interface DispensationSummary {
+  id: string;
+  dispenseCode: string;
+  dispensedAt: string;
+  dispensedByName?: string;
+  totalAmount: number;
+  allergyWarningAcknowledged: boolean;
+  notes?: string;
+  items: DispensedBatchLine[];
+}
+
+export interface DispensingDetail {
+  prescriptionId: string;
+  prescriptionCode: string;
+  status: string;
+  prescribedAt: string;
+  diagnosis?: string;
+  advice?: string;
+  doctorName?: string;
+  patientId: string;
+  patientName?: string;
+  patientCode?: string;
+  patientDateOfBirth?: string;
+  patientGender?: string;
+  patientAllergies?: string;
+  allergyRisk: boolean;
+  allergyMessage?: string;
+  allergyMatches: string[];
+  lines: DispensingLine[];
+  estimatedTotal: number;
+  canDispense: boolean;
+  blockingReason?: string;
+  dispensation?: DispensationSummary;
 }
 
 // ==================== ZOD SCHEMAS (khớp validation backend) ====================
@@ -307,3 +400,9 @@ export const adjustmentSchema = z
     }
   });
 export type AdjustmentFormValues = z.infer<typeof adjustmentSchema>;
+
+export const dispenseSchema = z.object({
+  confirmAllergyWarning: z.boolean(),
+  notes: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự').optional().or(z.literal('')),
+});
+export type DispenseFormValues = z.infer<typeof dispenseSchema>;

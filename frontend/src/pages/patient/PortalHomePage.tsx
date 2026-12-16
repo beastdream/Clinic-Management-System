@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarCheck, CalendarPlus, ClipboardList, HeartPulse, Pill, Receipt } from 'lucide-react';
+import { BellRing, CalendarCheck, CalendarPlus, ClipboardList, HeartPulse, Pill, Receipt } from 'lucide-react';
 import { portalService } from '@/services/portalService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +14,11 @@ import { APPOINTMENT_STATUS_LABELS } from '@/types/portal';
 export const PortalHomePage: React.FC = () => {
   const query = useQuery({ queryKey: ['portal', 'summary'], queryFn: portalService.getSummary });
   const summary = query.data?.data;
+  const unreadQuery = useQuery({
+    queryKey: ['portal', 'notifications', 'unread-count'],
+    queryFn: portalService.getUnreadNotificationCount,
+  });
+  const unread = unreadQuery.data?.data?.unread ?? 0;
 
   const tiles = summary
     ? [
@@ -47,6 +52,18 @@ export const PortalHomePage: React.FC = () => {
         </div>
         <div className="pointer-events-none absolute -bottom-12 -right-12 h-64 w-64 rounded-full bg-white/10" />
       </div>
+
+      {unread > 0 && (
+        <Link
+          to="/portal/notifications"
+          className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 hover:border-amber-300"
+        >
+          <BellRing className="h-5 w-5 shrink-0" />
+          <span>
+            Bạn có <strong>{unread}</strong> thông báo chưa đọc (xác nhận / nhắc lịch khám). Bấm để xem chi tiết.
+          </span>
+        </Link>
+      )}
 
       {query.isError && <ErrorState error={query.error} onRetry={() => query.refetch()} fallback="Không tải được thông tin của bạn." />}
 

@@ -7,17 +7,23 @@ import com.clinicmanagement.billing.dto.InvoiceResponse;
 import com.clinicmanagement.billing.service.InvoiceService;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.PrescriptionDto;
 import com.clinicmanagement.clinical.dto.EncounterResponse;
+import com.clinicmanagement.clinical.dto.DoctorPillarDtos.ServiceOrderDto;
 import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
+import com.clinicmanagement.clinical.service.ClinicalServiceOrderService;
 import com.clinicmanagement.clinical.service.EncounterService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.notification.entity.PatientNotification;
+import com.clinicmanagement.notification.service.PatientNotificationService;
 import com.clinicmanagement.patient.dto.PatientResponse;
 import com.clinicmanagement.patient.dto.UpdatePatientRequest;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.patient.service.PatientService;
 import com.clinicmanagement.portal.dto.PortalDtos.BookAppointmentRequest;
+import com.clinicmanagement.portal.dto.PortalDtos.PortalNotificationResponse;
+import com.clinicmanagement.portal.dto.PortalDtos.PortalServiceOrderResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.PortalSummaryResponse;
 import com.clinicmanagement.portal.dto.PortalDtos.ProfileUpdateRequest;
 import com.clinicmanagement.security.SecurityContextHelper;
@@ -60,6 +66,8 @@ public class PortalService {
 
     private static final Set<String> UPCOMING_STATUSES = Set.of("PENDING", "CONFIRMED", "CHECKED_IN");
     private static final Set<String> CANCELLABLE_STATUSES = Set.of("PENDING", "CONFIRMED");
+    private static final String SERVICE_ORDER_COMPLETED = "COMPLETED";
+    private static final String SERVICE_ORDER_CANCELLED = "CANCELLED";
 
     private final PatientUserLinkRepository patientUserLinkRepository;
     private final StaffProfileRepository staffProfileRepository;
@@ -67,7 +75,9 @@ public class PortalService {
     private final AppointmentService appointmentService;
     private final EncounterService encounterService;
     private final ClinicalPrescriptionService prescriptionService;
+    private final ClinicalServiceOrderService serviceOrderService;
     private final InvoiceService invoiceService;
+    private final PatientNotificationService notificationService;
     private final Clock clock;
 
     public PortalService(PatientUserLinkRepository patientUserLinkRepository,
@@ -76,14 +86,18 @@ public class PortalService {
                          AppointmentService appointmentService,
                          EncounterService encounterService,
                          ClinicalPrescriptionService prescriptionService,
-                         InvoiceService invoiceService) {
+                         ClinicalServiceOrderService serviceOrderService,
+                         InvoiceService invoiceService,
+                         PatientNotificationService notificationService) {
         this.patientUserLinkRepository = patientUserLinkRepository;
         this.staffProfileRepository = staffProfileRepository;
         this.patientService = patientService;
         this.appointmentService = appointmentService;
         this.encounterService = encounterService;
         this.prescriptionService = prescriptionService;
+        this.serviceOrderService = serviceOrderService;
         this.invoiceService = invoiceService;
+        this.notificationService = notificationService;
         this.clock = Clock.system(CLINIC_ZONE);
     }
 
@@ -196,6 +210,12 @@ public class PortalService {
 
         AppointmentResponse created = appointmentService.createAppointment(create);
         log.info("Bệnh nhân đặt lịch trực tuyến thành công: [{}]", created.getAppointmentCode());
+        try {
+            notificationService.notifyAppointmentBooked(created.getId());
+        } catch (RuntimeException ex) {
+            // Lịch hẹn đã được lưu: lỗi gửi thông báo không được làm hỏng thao tác đặt lịch
+            log.warn("Không tạo được thông báo đặt lịch [{}]: {}", created.getAppointmentCode(), ex.getMessage());
+        }
         return created;
     }
 
@@ -214,7 +234,40 @@ public class PortalService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST,
                     "Chỉ được hủy lịch trước giờ hẹn ít nhất 2 giờ. Vui lòng gọi điện cho phòng khám để được hỗ trợ");
         }
-        return appointmentService.cancelAppointment(appointmentId, "[Bệnh nhân hủy qua Portal] " + reason.trim());
+        AppointmentResponse cancelled = appointmentService.cancelAppointment(appointmentId,
+                "[Bệnh nhân hủy qua Portal] " + reason.trim());
+        try {
+            notificationService.notifyAppointmentCancelled(appointmentId, reason);
+        } catch (RuntimeException ex) {
+            log.warn("Không tạo được thông báo hủy lịch [{}]: {}", appointment.getAppointmentCode(), ex.getMessage());
+        }
+        return cancelled;
+    }
+
+    // ==================== THÔNG BÁO ====================
+
+    public PageResponse<PortalNotificationResponse> getNotifications(boolean unreadOnly, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return PageResponse.from(notificationService.list(currentPatientId(), unreadOnly, pageable)
+                .map(PortalService::toNotificationResponse));
+    }
+
+    public long getUnreadNotificationCount() {
+        return notificationService.unreadCount(currentPatientId());
+    }
+
+    public PortalNotificationResponse markNotificationRead(String notificationId) {
+        return toNotificationResponse(notificationService.markRead(currentPatientId(), notificationId));
+    }
+
+    public int markAllNotificationsRead() {
+        return notificationService.markAllRead(currentPatientId());
+    }
+
+    private static PortalNotificationResponse toNotificationResponse(PatientNotification n) {
+        return new PortalNotificationResponse(n.getId(), n.getType(), n.getTitle(), n.getMessage(),
+                n.getAppointmentId(), n.isRead(), n.getCreatedAt());
     }
 
     // ==================== HỒ SƠ KHÁM BỆNH ====================
@@ -236,6 +289,28 @@ public class PortalService {
             throw new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND, "Bệnh án đang được bác sĩ hoàn thiện, vui lòng xem lại sau");
         }
         return encounter;
+    }
+
+    // ==================== KẾT QUẢ CẬN LÂM SÀNG ====================
+
+    /**
+     * Chỉ định cận lâm sàng của một lượt khám đã hoàn tất thuộc về bệnh nhân đang đăng nhập.
+     * Bỏ qua chỉ định đã hủy; chỉ trả kết quả/kết luận khi chỉ định đã có kết quả.
+     */
+    public List<PortalServiceOrderResponse> getEncounterServiceOrders(String encounterId) {
+        String patientId = currentPatientId();
+        getEncounter(encounterId); // kiểm tra quyền sở hữu + lượt khám đã hoàn tất
+        return serviceOrderService.getServiceOrdersByEncounterId(encounterId).stream()
+                .filter(o -> patientId.equals(o.patientId()))
+                .filter(o -> !SERVICE_ORDER_CANCELLED.equals(o.status()))
+                .sorted(Comparator.comparing(ServiceOrderDto::createdAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(o -> {
+                    boolean done = SERVICE_ORDER_COMPLETED.equals(o.status());
+                    return new PortalServiceOrderResponse(o.id(), o.orderCode(), o.serviceName(), o.priority(),
+                            o.status(), done ? o.results() : null, done ? o.conclusion() : null,
+                            done ? o.performedAt() : null, o.createdAt());
+                })
+                .toList();
     }
 
     // ==================== ĐƠN THUỐC ====================

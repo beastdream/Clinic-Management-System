@@ -5,7 +5,9 @@ import com.clinicmanagement.patient.dto.PatientResponse;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /**
@@ -70,4 +72,33 @@ public final class PortalDtos {
             long unpaidInvoices,
             BigDecimal unpaidAmount
     ) {}
+
+    /**
+     * Chỉ định cận lâm sàng (xét nghiệm, chẩn đoán hình ảnh...) hiển thị cho bệnh nhân.
+     * Kết quả và kết luận chỉ trả về khi chỉ định đã có kết quả (COMPLETED).
+     */
+    public record PortalServiceOrderResponse(
+            String id,
+            String orderCode,
+            String serviceName,
+            String priority,
+            String status,
+            String results,
+            String conclusion,
+            LocalDateTime performedAt,
+            Instant orderedAt
+    ) {}
+
+    /** Thông báo của bệnh nhân: xác nhận đặt lịch, nhắc lịch khám, hủy lịch. */
+    public record PortalNotificationResponse(
+            String id,
+            String type,
+            String title,
+            String message,
+            String appointmentId,
+            boolean read,
+            Instant createdAt
+    ) {}
+
+    public record PortalNotificationCount(long unread) {}
 }

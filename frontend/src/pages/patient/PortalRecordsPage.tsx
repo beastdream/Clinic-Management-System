@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ClipboardList } from 'lucide-react';
+import { ChevronDown, ClipboardList, FlaskConical } from 'lucide-react';
 import { portalService } from '@/services/portalService';
 import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
 import { EmptyState, ErrorState, LoadingRows, PageTitle } from '@/components/feedback/PageStates';
 import { cn, formatDate, formatDateTime } from '@/lib/utils';
 import type { Encounter } from '@/types/clinical';
+import { SERVICE_ORDER_STATUS_LABELS } from '@/types/portal';
 
 /** Lịch sử khám bệnh: chỉ các lượt khám bác sĩ đã hoàn tất và khóa bệnh án. */
 export const PortalRecordsPage: React.FC = () => {
@@ -18,7 +20,7 @@ export const PortalRecordsPage: React.FC = () => {
       <PageTitle
         icon={ClipboardList}
         title="Kết quả khám bệnh"
-        description="Chẩn đoán, sinh hiệu và hướng điều trị của các lần khám đã hoàn tất."
+        description="Chẩn đoán, sinh hiệu, kết quả cận lâm sàng và hướng điều trị của các lần khám đã hoàn tất."
       />
       <Card>
         {query.isLoading ? (
@@ -85,6 +87,7 @@ function EncounterDetail({ encounter: e }: { encounter: Encounter }) {
       <Section title="Lý do khám" text={e.chiefComplaint} />
       <Section title="Chẩn đoán" text={e.diagnosis} />
       <Section title="Chẩn đoán kèm theo" text={e.secondaryDiagnoses} />
+      <ServiceOrders encounterId={e.id} />
       <Section title="Hướng điều trị" text={e.treatmentPlan} />
       {(e.followUpDate || e.followUpNotes) && (
         <div className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-teal-800">
@@ -102,6 +105,61 @@ function Section({ title, text }: { title: string; text?: string }) {
     <div>
       <p className="text-xs font-semibold uppercase text-slate-500">{title}</p>
       <p className="whitespace-pre-line text-slate-800">{text}</p>
+    </div>
+  );
+}
+
+/** Kết quả cận lâm sàng (xét nghiệm, chẩn đoán hình ảnh...) - chỉ tải khi mở chi tiết lượt khám. */
+function ServiceOrders({ encounterId }: { encounterId: string }) {
+  const query = useQuery({
+    queryKey: ['portal', 'encounter-service-orders', encounterId],
+    queryFn: () => portalService.getEncounterServiceOrders(encounterId),
+  });
+  const orders = query.data?.data ?? [];
+
+  return (
+    <div>
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase text-slate-500">
+        <FlaskConical className="h-3.5 w-3.5" /> Kết quả cận lâm sàng
+      </p>
+      {query.isLoading ? (
+        <LoadingRows rows={2} />
+      ) : query.isError ? (
+        <ErrorState error={query.error} onRetry={() => query.refetch()} fallback="Không tải được kết quả cận lâm sàng." />
+      ) : orders.length === 0 ? (
+        <p className="text-slate-500">Lượt khám này không có chỉ định cận lâm sàng.</p>
+      ) : (
+        <div className="space-y-2">
+          {orders.map((o) => {
+            const done = o.status === 'COMPLETED';
+            return (
+              <div key={o.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-800">{o.serviceName}</span>
+                    {o.priority === 'URGENT' && <span className="ml-2 text-xs font-semibold text-rose-600">Khẩn</span>}
+                    <span className="ml-2 font-mono text-[11px] text-slate-400">{o.orderCode}</span>
+                  </div>
+                  <Badge variant={done ? 'success' : 'warning'}>{SERVICE_ORDER_STATUS_LABELS[o.status] ?? o.status}</Badge>
+                </div>
+                {done ? (
+                  <div className="mt-2 space-y-1">
+                    {o.results && <p className="whitespace-pre-line text-slate-800">{o.results}</p>}
+                    {o.conclusion && (
+                      <p className="text-slate-800">
+                        <strong>Kết luận:</strong> {o.conclusion}
+                      </p>
+                    )}
+                    {o.performedAt && <p className="text-xs text-slate-400">Thực hiện lúc {formatDateTime(o.performedAt)}</p>}
+                  </div>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">Kết quả sẽ hiển thị khi khoa cận lâm sàng hoàn tất.</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

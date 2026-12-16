@@ -20,7 +20,8 @@ import {
   Boxes,
   CalendarPlus,
   ClipboardList,
-  UserRound
+  UserRound,
+  Bell
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { authService } from '@/services/authService';
@@ -102,7 +103,8 @@ const navGroups: NavGroup[] = [
   {
     groupTitle: 'Dược & Kho Thuốc',
     items: [
-      { name: 'Danh mục thuốc', href: '/pharmacy/medicines', icon: Pill, badge: 'Dược sĩ', allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Cấp phát thuốc', href: '/pharmacy/dispensing', icon: Stethoscope, badge: 'Dược sĩ', allowedRoles: ['ROLE_PHARMACIST'] },
+      { name: 'Danh mục thuốc', href: '/pharmacy/medicines', icon: Pill, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Phiếu nhập kho', href: '/pharmacy/purchase-orders', icon: PackagePlus, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Tồn kho & Lô hạn dùng', href: '/pharmacy/inventory', icon: Boxes, allowedRoles: ['ROLE_PHARMACIST'] },
       { name: 'Nhà cung cấp', href: '/pharmacy/suppliers', icon: Truck, allowedRoles: ['ROLE_PHARMACIST'] },
@@ -112,6 +114,7 @@ const navGroups: NavGroup[] = [
     groupTitle: 'Cổng Bệnh Nhân',
     items: [
       { name: 'Lịch hẹn của tôi', href: '/portal/appointments', icon: CalendarPlus, allowedRoles: ['ROLE_PATIENT'] },
+      { name: 'Thông báo', href: '/portal/notifications', icon: Bell, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Kết quả khám', href: '/portal/records', icon: ClipboardList, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Đơn thuốc', href: '/portal/prescriptions', icon: Pill, allowedRoles: ['ROLE_PATIENT'] },
       { name: 'Hóa đơn viện phí', href: '/portal/invoices', icon: Receipt, allowedRoles: ['ROLE_PATIENT'] },

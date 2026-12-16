@@ -2,6 +2,9 @@ import apiClient from '@/lib/axios';
 import { ApiResponse, PageResponse } from '@/types/api';
 import {
   AdjustmentType,
+  DispensingDetail,
+  DispensingQueueItem,
+  DispensingStatus,
   ExpiryAlerts,
   InventoryTransaction,
   MedicineBatch,
@@ -145,6 +148,25 @@ export const pharmacyService = {
 
   adjustStock: async (payload: AdjustmentPayload) =>
     (await apiClient.post<ApiResponse<MedicineBatch>>(`${BASE}/inventory/adjustments`, payload)).data,
+
+  // ---------- Cấp phát thuốc theo đơn ----------
+  getDispensingQueue: async (params: PageQuery & { status: DispensingStatus; search?: string }) =>
+    (
+      await apiClient.get<ApiResponse<PageResponse<DispensingQueueItem>>>(`${BASE}/dispensing/prescriptions`, {
+        params: clean({ ...params }),
+      })
+    ).data,
+
+  getDispensingDetail: async (prescriptionId: string) =>
+    (await apiClient.get<ApiResponse<DispensingDetail>>(`${BASE}/dispensing/prescriptions/${prescriptionId}`)).data,
+
+  dispense: async (prescriptionId: string, payload: { confirmAllergyWarning: boolean; notes?: string }) =>
+    (
+      await apiClient.post<ApiResponse<DispensingDetail>>(
+        `${BASE}/dispensing/prescriptions/${prescriptionId}/dispense`,
+        payload
+      )
+    ).data,
 };
 
 /** PageResponse của backend trả về `items`; một số chỗ cũ dùng `content`. */
