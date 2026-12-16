@@ -1,9 +1,19 @@
 package com.clinicmanagement.billing.service;
 
 import com.clinicmanagement.appointment.repository.AppointmentRepository;
-import com.clinicmanagement.audit.entity.AuditLog;
 import com.clinicmanagement.audit.repository.AuditLogRepository;
+import com.clinicmanagement.audit.service.AuditTrailService;
 import com.clinicmanagement.billing.dto.*;
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.BillableEncounterResponse;
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.EncounterPaymentStatusResponse;
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.InvoiceBrief;
+import com.clinicmanagement.billing.event.InvoicePaidEvent;
+import com.clinicmanagement.clinical.entity.Encounter;
+import com.clinicmanagement.clinical.entity.ServiceOrder;
+import com.clinicmanagement.clinical.event.EncounterBillingChangedEvent;
+import com.clinicmanagement.clinical.repository.ServiceOrderRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import com.clinicmanagement.billing.entity.Invoice;
 import com.clinicmanagement.billing.entity.InvoiceItem;
 import com.clinicmanagement.billing.entity.Payment;
@@ -50,6 +60,9 @@ public class InvoiceService {
     private final AuditLogRepository auditLogRepository;
     private final AppointmentRepository appointmentRepository;
     private final EncounterRepository encounterRepository;
+    private final ServiceOrderRepository serviceOrderRepository;
+    private final AuditTrailService auditTrailService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public InvoiceService(
             InvoiceRepository invoiceRepository,
@@ -62,8 +75,14 @@ public class InvoiceService {
             PatientUserLinkRepository patientUserLinkRepository,
             AuditLogRepository auditLogRepository,
             AppointmentRepository appointmentRepository,
-            EncounterRepository encounterRepository
+            EncounterRepository encounterRepository,
+            ServiceOrderRepository serviceOrderRepository,
+            AuditTrailService auditTrailService,
+            ApplicationEventPublisher eventPublisher
     ) {
+        this.serviceOrderRepository = serviceOrderRepository;
+        this.auditTrailService = auditTrailService;
+        this.eventPublisher = eventPublisher;
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
         this.paymentRepository = paymentRepository;
@@ -116,6 +135,15 @@ public class InvoiceService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Hóa đơn phải có ít nhất một dịch vụ");
         }
 
+        String encounterId = request.getEncounterId() != null && !request.getEncounterId().isBlank() ? request.getEncounterId() : null;
+        if (encounterId != null) {
+            // Lượt khám đã có hóa đơn thì phải dùng chức năng "Lập hóa đơn từ lượt khám" để tránh tính tiền trùng
+            invoiceRepository.lockEncounterForBilling(encounterId);
+            if (!invoiceRepository.findActiveByEncounterId(encounterId).isEmpty()) {
+                throw new BusinessException(ErrorCode.INVOICE_ALREADY_EXISTS_FOR_ENCOUNTER);
+            }
+        }
+
         Invoice invoice = new Invoice();
         invoice.setInvoiceCode(generateInvoiceCode());
         invoice.setPatientId(patient.getId());
@@ -159,9 +187,12 @@ public class InvoiceService {
 
         Invoice saved = invoiceRepository.save(invoice);
 
-        recordAudit(currentUserId, "CREATE_INVOICE", "invoices", saved.getId(),
-                "Tạo hóa đơn " + saved.getInvoiceCode() + " cho bệnh nhân " + patient.getFullName() +
-                " với tổng tiền " + calculatedTotal + " VNĐ (" + saved.getItems().size() + " dịch vụ)");
+        auditTrailService.record("CREATE_INVOICE", "invoices", saved.getId(), null, Map.of(
+                "invoiceCode", saved.getInvoiceCode(),
+                "patientCode", patient.getPatientCode(),
+                "totalAmount", calculatedTotal,
+                "itemCount", saved.getItems().size(),
+                "source", "MANUAL"));
 
         return mapToResponse(saved);
     }
@@ -172,7 +203,8 @@ public class InvoiceService {
      */
     @Transactional
     public InvoiceResponse payInvoice(String id, PayInvoiceRequest request, String currentUserId) {
-        Invoice invoice = invoiceRepository.findByIdAndDeletedAtIsNull(id)
+        // Khóa bi quan: giao dịch thứ hai bấm "Thu tiền" cùng lúc phải chờ, rồi thấy trạng thái PAID và bị từ chối
+        Invoice invoice = invoiceRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVOICE_NOT_FOUND));
 
         if ("PAID".equalsIgnoreCase(invoice.getStatus())) {
@@ -181,6 +213,10 @@ public class InvoiceService {
 
         if ("CANCELLED".equalsIgnoreCase(invoice.getStatus())) {
             throw new BusinessException(ErrorCode.INVOICE_ALREADY_CANCELLED);
+        }
+
+        if (invoice.getTotalAmount() == null || invoice.getTotalAmount().signum() <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_PAYMENT_AMOUNT, "Hóa đơn chưa có dịch vụ nào, không thể thu tiền");
         }
 
         Optional<StaffProfile> cashierProfileOpt = staffProfileRepository.findByUserId(currentUserId);
@@ -212,9 +248,20 @@ public class InvoiceService {
         paymentRepository.save(payment);
         Invoice saved = invoiceRepository.save(invoice);
 
-        recordAudit(currentUserId, "PAY_INVOICE", "invoices", saved.getId(),
-                "Xác nhận thanh toán hóa đơn " + saved.getInvoiceCode() + " số tiền " + saved.getPaidAmount() +
-                " VNĐ qua hình thức " + saved.getPaymentMethod() + " (Mã GD: " + payment.getTransactionReference() + ")");
+        auditTrailService.record("PAY_INVOICE", "invoices", saved.getId(),
+                Map.of("status", "UNPAID", "paidAmount", BigDecimal.ZERO),
+                Map.of("status", "PAID",
+                        "invoiceCode", saved.getInvoiceCode(),
+                        "paidAmount", saved.getPaidAmount(),
+                        "paymentMethod", saved.getPaymentMethod(),
+                        "paymentCode", payment.getPaymentCode(),
+                        "transactionReference", String.valueOf(payment.getTransactionReference())));
+
+        List<String> orderIds = saved.getItems().stream()
+                .map(InvoiceItem::getServiceOrderId)
+                .filter(Objects::nonNull)
+                .toList();
+        eventPublisher.publishEvent(new InvoicePaidEvent(saved.getId(), saved.getEncounterId(), orderIds));
 
         return mapToResponse(saved);
     }
@@ -225,7 +272,7 @@ public class InvoiceService {
      */
     @Transactional
     public InvoiceResponse cancelInvoice(String id, CancelInvoiceRequest request, String currentUserId) {
-        Invoice invoice = invoiceRepository.findByIdAndDeletedAtIsNull(id)
+        Invoice invoice = invoiceRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVOICE_NOT_FOUND));
 
         if ("PAID".equalsIgnoreCase(invoice.getStatus())) {
@@ -241,8 +288,11 @@ public class InvoiceService {
 
         Invoice saved = invoiceRepository.save(invoice);
 
-        recordAudit(currentUserId, "CANCEL_INVOICE", "invoices", saved.getId(),
-                "Hủy hóa đơn " + saved.getInvoiceCode() + " với lý do: " + request.getCancellationReason());
+        auditTrailService.record("CANCEL_INVOICE", "invoices", saved.getId(),
+                Map.of("status", "UNPAID"),
+                Map.of("status", "CANCELLED",
+                        "invoiceCode", saved.getInvoiceCode(),
+                        "reason", String.valueOf(request.getCancellationReason())));
 
         return mapToResponse(saved);
     }
@@ -280,9 +330,11 @@ public class InvoiceService {
     ) {
         if (roles.contains("ROLE_PATIENT")) {
             PatientUserLink link = patientUserLinkRepository.findByUserId(currentUserId).orElse(null);
-            if (link != null) {
-                patientId = link.getPatientId();
+            if (link == null) {
+                // Tài khoản bệnh nhân chưa liên kết hồ sơ: không được thấy hóa đơn của ai cả
+                return PageResponse.from(Page.empty(pageable));
             }
+            patientId = link.getPatientId();
         }
 
         Instant fromInstant = fromDate != null ? fromDate.atStartOfDay(ZoneId.systemDefault()).toInstant() : null;
@@ -382,6 +434,7 @@ public class InvoiceService {
             r.setUnitPrice(item.getUnitPrice());
             r.setQuantity(item.getQuantity());
             r.setTotalPrice(item.getTotalPrice());
+            r.setSourceType(item.getSourceType());
             return r;
         }).toList();
         res.setItems(itemResponses);
@@ -410,33 +463,303 @@ public class InvoiceService {
         return res;
     }
 
+    // =====================================================================
+    // LẬP HÓA ĐƠN TỪ LƯỢT KHÁM (phí khám + chỉ định cận lâm sàng phát sinh)
+    // =====================================================================
+
+    /**
+     * Thu ngân bấm "Lập hóa đơn" cho một lượt khám: gom phí khám và mọi chỉ định CLS chưa tính tiền
+     * vào hóa đơn chưa thanh toán của lượt khám (tạo mới nếu chưa có). Giá lấy từ máy chủ, cộng bằng BigDecimal.
+     */
+    @Transactional
+    public InvoiceResponse createInvoiceFromEncounter(String encounterId, String currentUserId) {
+        Invoice invoice = syncEncounterInvoice(encounterId, currentUserId);
+        if (invoice == null) {
+            boolean hasPaid = invoiceRepository.findActiveByEncounterId(encounterId).stream()
+                    .anyMatch(i -> "PAID".equals(i.getStatus()));
+            throw hasPaid
+                    ? new BusinessException(ErrorCode.INVOICE_ALREADY_EXISTS_FOR_ENCOUNTER,
+                            "Lượt khám đã được thanh toán đủ, không còn dịch vụ nào chưa thu tiền")
+                    : new BusinessException(ErrorCode.NOTHING_TO_BILL);
+        }
+        return mapToResponse(invoice);
+    }
+
+    /** Khi bác sĩ thêm / hủy chỉ định: tự cập nhật hóa đơn chưa thanh toán của lượt khám. */
+    @EventListener
+    @Transactional
+    public void onEncounterBillingChanged(EncounterBillingChangedEvent event) {
+        syncEncounterInvoice(event.encounterId(), SecurityContextHelper.getCurrentUserId().orElse(null));
+    }
+
+    /**
+     * Đồng bộ hóa đơn chưa thanh toán của lượt khám với dữ liệu lâm sàng.
+     * Trả về hóa đơn UNPAID sau khi đồng bộ, hoặc null nếu không có gì phải thu.
+     */
+    Invoice syncEncounterInvoice(String encounterId, String currentUserId) {
+        Encounter encounter = encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
+        if ("CANCELLED".equalsIgnoreCase(encounter.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lượt khám đã hủy, không thể lập hóa đơn");
+        }
+
+        // Tuần tự hóa theo lượt khám: hai thu ngân (hoặc bác sĩ + thu ngân) thao tác cùng lúc không tạo hóa đơn trùng
+        invoiceRepository.lockEncounterForBilling(encounterId);
+
+        List<Invoice> activeInvoices = invoiceRepository.findActiveByEncounterId(encounterId);
+        Invoice unpaid = activeInvoices.stream().filter(i -> "UNPAID".equals(i.getStatus())).findFirst().orElse(null);
+        List<ServiceOrder> orders = serviceOrderRepository.findByEncounterIdOrderByCreatedAtDesc(encounterId);
+        Set<String> cancelledOrderIds = new HashSet<>();
+        orders.stream().filter(o -> "CANCELLED".equalsIgnoreCase(o.getStatus())).forEach(o -> cancelledOrderIds.add(o.getId()));
+
+        // 1. Bỏ khỏi hóa đơn chưa thanh toán các chỉ định bác sĩ đã hủy
+        boolean changed = false;
+        if (unpaid != null) {
+            changed = unpaid.getItems().removeIf(it -> it.getServiceOrderId() != null && cancelledOrderIds.contains(it.getServiceOrderId()));
+        }
+
+        // 2. Xác định những gì đã được tính tiền (theo mã chỉ định; dữ liệu cũ thì khớp theo dịch vụ)
+        Set<String> billedOrderIds = new HashSet<>();
+        List<InvoiceItem> legacyItems = new ArrayList<>();
+        boolean examFeeBilled = false;
+        Set<String> examServiceIds = examServiceIds();
+        for (Invoice inv : activeInvoices) {
+            for (InvoiceItem it : inv.getItems()) {
+                if (it.getServiceOrderId() != null) {
+                    billedOrderIds.add(it.getServiceOrderId());
+                } else if ("EXAM_FEE".equals(it.getSourceType()) || examServiceIds.contains(it.getServiceId())) {
+                    examFeeBilled = true;
+                } else {
+                    legacyItems.add(it);
+                }
+            }
+        }
+
+        // 3. Các dòng mới cần thêm
+        List<InvoiceItem> newLines = new ArrayList<>();
+        if (!examFeeBilled) {
+            resolveExamFeeLine(encounter).ifPresent(newLines::add);
+        }
+        List<ServiceOrder> chronological = new ArrayList<>(orders);
+        Collections.reverse(chronological);
+        for (ServiceOrder order : chronological) {
+            if (cancelledOrderIds.contains(order.getId()) || billedOrderIds.contains(order.getId())) {
+                continue;
+            }
+            Optional<InvoiceItem> legacyMatch = legacyItems.stream()
+                    .filter(it -> order.getServiceId().equals(it.getServiceId()))
+                    .findFirst();
+            if (legacyMatch.isPresent()) {
+                // Hóa đơn cũ (trước V12) đã có dịch vụ này: gắn mã chỉ định thay vì tính tiền lần nữa
+                InvoiceItem legacy = legacyMatch.get();
+                legacyItems.remove(legacy);
+                if ("UNPAID".equals(legacy.getInvoice().getStatus())) {
+                    legacy.setSourceType("SERVICE_ORDER");
+                    legacy.setServiceOrderId(order.getId());
+                    changed = true;
+                }
+                continue;
+            }
+            newLines.add(serviceOrderLine(order));
+        }
+
+        if (newLines.isEmpty() && !changed) {
+            return unpaid;
+        }
+
+        boolean created = false;
+        if (unpaid == null) {
+            if (newLines.isEmpty()) {
+                return null;
+            }
+            unpaid = new Invoice();
+            unpaid.setInvoiceCode(generateInvoiceCode());
+            unpaid.setPatientId(encounter.getPatientId());
+            unpaid.setEncounterId(encounter.getId());
+            unpaid.setAppointmentId(encounter.getAppointmentId());
+            unpaid.setStatus("UNPAID");
+            unpaid.setPaidAmount(BigDecimal.ZERO);
+            unpaid.setCreatedBy(currentUserId);
+            unpaid.setNotes("Lập từ lượt khám " + encounter.getEncounterCode());
+            created = true;
+        }
+        newLines.forEach(unpaid::addItem);
+        BigDecimal total = unpaid.recalculateTotal();
+        if (unpaid.getItems().isEmpty()) {
+            // Mọi dịch vụ đều đã bị hủy: hủy hóa đơn rỗng (không xóa vật lý)
+            unpaid.setStatus("CANCELLED");
+            unpaid.setCancellationReason("Tất cả chỉ định của lượt khám đã bị hủy");
+        }
+        Invoice saved = invoiceRepository.save(unpaid);
+
+        auditTrailService.record(created ? "CREATE_INVOICE" : "SYNC_INVOICE", "invoices", saved.getId(), null, Map.of(
+                "invoiceCode", saved.getInvoiceCode(),
+                "encounterCode", encounter.getEncounterCode(),
+                "addedLines", newLines.size(),
+                "totalAmount", total,
+                "source", "ENCOUNTER"));
+        return "CANCELLED".equals(saved.getStatus()) ? null : saved;
+    }
+
+    /** Lượt khám trong ngày kèm tình trạng lập hóa đơn, cho quầy thu ngân. */
+    public List<BillableEncounterResponse> getBillableEncounters(LocalDate date) {
+        List<Encounter> encounters = encounterRepository
+                .findByEncounterDateTimeBetweenAndDeletedAtIsNullOrderByEncounterDateTimeDesc(
+                        date.atStartOfDay(), date.plusDays(1).atStartOfDay())
+                .stream()
+                .filter(e -> !"CANCELLED".equalsIgnoreCase(e.getStatus()))
+                .toList();
+        if (encounters.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, List<Invoice>> invoicesByEncounter = new HashMap<>();
+        invoiceRepository.findByEncounterIdInAndDeletedAtIsNull(encounters.stream().map(Encounter::getId).toList())
+                .forEach(inv -> invoicesByEncounter.computeIfAbsent(inv.getEncounterId(), k -> new ArrayList<>()).add(inv));
+
+        return encounters.stream().map(enc -> {
+            List<Invoice> invoices = invoicesByEncounter.getOrDefault(enc.getId(), List.of());
+            List<Invoice> active = invoices.stream().filter(i -> !"CANCELLED".equals(i.getStatus())).toList();
+            Set<String> billedOrderIds = new HashSet<>();
+            Set<String> billedServiceIds = new HashSet<>();
+            active.forEach(i -> i.getItems().forEach(it -> {
+                if (it.getServiceOrderId() != null) {
+                    billedOrderIds.add(it.getServiceOrderId());
+                } else {
+                    billedServiceIds.add(it.getServiceId());
+                }
+            }));
+            int unbilled = (int) serviceOrderRepository.findByEncounterIdOrderByCreatedAtDesc(enc.getId()).stream()
+                    .filter(o -> !"CANCELLED".equalsIgnoreCase(o.getStatus()))
+                    .filter(o -> !billedOrderIds.contains(o.getId()) && !billedServiceIds.contains(o.getServiceId()))
+                    .count();
+
+            String state;
+            if (active.isEmpty()) {
+                state = "NOT_BILLED";
+            } else if (unbilled > 0) {
+                state = "NEEDS_UPDATE";
+            } else if (active.stream().anyMatch(i -> "UNPAID".equals(i.getStatus()))) {
+                state = "UNPAID";
+            } else {
+                state = "PAID";
+            }
+
+            Patient patient = patientRepository.findByIdAndDeletedAtIsNull(enc.getPatientId()).orElse(null);
+            String doctorName = enc.getDoctorId() != null
+                    ? staffProfileRepository.findById(enc.getDoctorId()).map(StaffProfile::getFullName).orElse(null) : null;
+
+            return new BillableEncounterResponse(
+                    enc.getId(),
+                    enc.getEncounterCode(),
+                    enc.getEncounterDateTime(),
+                    enc.getStatus(),
+                    enc.getPatientId(),
+                    patient != null ? patient.getPatientCode() : null,
+                    patient != null ? patient.getFullName() : null,
+                    doctorName,
+                    state,
+                    unbilled,
+                    invoices.stream().map(InvoiceService::brief).toList()
+            );
+        }).toList();
+    }
+
+    /** Lượt khám đã thanh toán đủ chưa (Dược sĩ kiểm tra trước khi cấp phát thuốc). */
+    public EncounterPaymentStatusResponse getEncounterPaymentStatus(String encounterId) {
+        encounterRepository.findByIdAndDeletedAtIsNull(encounterId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ENCOUNTER_NOT_FOUND));
+        List<Invoice> active = invoiceRepository.findActiveByEncounterId(encounterId);
+        List<Invoice> unpaid = active.stream().filter(i -> "UNPAID".equals(i.getStatus())).toList();
+        BigDecimal unpaidAmount = unpaid.stream().map(Invoice::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new EncounterPaymentStatusResponse(
+                encounterId,
+                !active.isEmpty() && unpaid.isEmpty(),
+                unpaid.size(),
+                unpaidAmount,
+                active.stream().map(InvoiceService::brief).toList()
+        );
+    }
+
+    private static InvoiceBrief brief(Invoice i) {
+        return new InvoiceBrief(i.getId(), i.getInvoiceCode(), i.getStatus(), i.getTotalAmount());
+    }
+
+    private Set<String> examServiceIds() {
+        Set<String> ids = new HashSet<>();
+        serviceItemRepository.findByActiveTrue().stream()
+                .filter(s -> "EXAM".equalsIgnoreCase(s.getServiceType()))
+                .forEach(s -> ids.add(s.getId()));
+        return ids;
+    }
+
+    /** Phí khám theo chuyên khoa của lịch hẹn; không có thì dùng dịch vụ khám chung đầu tiên. */
+    private Optional<InvoiceItem> resolveExamFeeLine(Encounter encounter) {
+        String specialtyId = encounter.getAppointmentId() != null
+                ? appointmentRepository.findById(encounter.getAppointmentId()).map(a -> a.getSpecialtyId()).orElse(null)
+                : null;
+
+        List<ServiceItem> examServices = serviceItemRepository.findByActiveTrue().stream()
+                .filter(s -> "EXAM".equalsIgnoreCase(s.getServiceType()))
+                .sorted(Comparator.comparing(ServiceItem::getCode))
+                .toList();
+        Optional<ServiceItem> service = examServices.stream()
+                .filter(s -> specialtyId != null && specialtyId.equals(s.getSpecialtyId()))
+                .findFirst()
+                .or(() -> examServices.stream().findFirst());
+        if (service.isEmpty()) {
+            return Optional.empty();
+        }
+
+        ServiceItem s = service.get();
+        BigDecimal price = servicePriceRepository.findFirstByServiceIdAndActiveTrueOrderByEffectiveFromDesc(s.getId())
+                .map(ServicePrice::getPrice)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SERVICE_PRICE_NOT_FOUND,
+                        "Chưa có bảng giá cho dịch vụ khám: " + s.getName()));
+
+        InvoiceItem item = new InvoiceItem();
+        item.setServiceId(s.getId());
+        item.setServiceCode(s.getCode());
+        item.setServiceName(s.getName());
+        item.setUnitPrice(price);
+        item.setQuantity(1);
+        item.setTotalPrice(price);
+        item.setSourceType("EXAM_FEE");
+        return Optional.of(item);
+    }
+
+    /** Dòng hóa đơn cho một chỉ định CLS: dùng đơn giá đã chốt tại thời điểm bác sĩ chỉ định. */
+    private InvoiceItem serviceOrderLine(ServiceOrder order) {
+        ServiceItem service = serviceItemRepository.findById(order.getServiceId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy dịch vụ của chỉ định " + order.getOrderCode()));
+        BigDecimal price = order.getPrice() != null ? order.getPrice() : BigDecimal.ZERO;
+
+        InvoiceItem item = new InvoiceItem();
+        item.setServiceId(service.getId());
+        item.setServiceCode(service.getCode());
+        item.setServiceName(order.getServiceName() != null ? order.getServiceName() : service.getName());
+        item.setUnitPrice(price);
+        item.setQuantity(1);
+        item.setTotalPrice(price);
+        item.setSourceType("SERVICE_ORDER");
+        item.setServiceOrderId(order.getId());
+        return item;
+    }
+
     private String generateInvoiceCode() {
         String datePrefix = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String randomSuffix = String.format("%04d", new Random().nextInt(10000));
-        return "HD-" + datePrefix + "-" + randomSuffix;
+        String code;
+        do {
+            code = "HD-" + datePrefix + "-" + String.format("%04d", RANDOM.nextInt(10000));
+        } while (invoiceRepository.existsByInvoiceCode(code));
+        return code;
     }
 
     private String generatePaymentCode() {
         String datePrefix = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String randomSuffix = String.format("%04d", new Random().nextInt(10000));
-        return "TT-" + datePrefix + "-" + randomSuffix;
+        return "TT-" + datePrefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
-    private void recordAudit(String userId, String action, String entityName, String entityId, String note) {
-        try {
-            AuditLog audit = new AuditLog();
-            audit.setUserId(userId);
-            audit.setUsername(SecurityContextHelper.getCurrentUsername().orElse("SYSTEM"));
-            audit.setRoleName(SecurityContextHelper.getCurrentUser()
-                    .map(u -> String.join(",", u.getRoles())).orElse("UNKNOWN"));
-            audit.setAction(action);
-            audit.setEntityName(entityName);
-            audit.setEntityId(entityId);
-            audit.setNewValues("{\"note\":\"" + note + "\"}");
-            auditLogRepository.save(audit);
-        } catch (Exception ignored) {
-            // Không làm gián đoạn nghiệp vụ chính nếu ghi log audit gặp lỗi
-        }
-    }
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 }
 

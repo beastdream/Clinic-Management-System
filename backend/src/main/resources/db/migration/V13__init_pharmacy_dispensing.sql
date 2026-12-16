@@ -1,5 +1,5 @@
 -- =============================================================================
--- V12: CẤP PHÁT THUỐC THEO ĐƠN (PHARMACY DISPENSING)
+-- V13: CẤP PHÁT THUỐC THEO ĐƠN (PHARMACY DISPENSING)
 -- Mỗi đơn thuốc chỉ được cấp phát đúng 1 lần (UNIQUE prescription_id).
 -- Mỗi dòng cấp phát ghi rõ lô xuất (batch_id, số lô, hạn dùng) để truy xuất nguồn gốc theo FEFO.
 -- Không xóa vật lý: phiếu cấp phát là chứng từ kho, chỉ được thêm mới.

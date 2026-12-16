@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CreditCard,
@@ -26,6 +27,9 @@ import { Alert } from '@/components/ui/Alert';
 import { LoadingCard } from '@/components/ui/LoadingSkeleton';
 import { billingService, InvoiceQueryParams } from '@/services/billingService';
 import { patientService } from '@/services/patientService';
+import { authService, getApiErrorMessage } from '@/services/authService';
+import { EncounterBillingPanel } from '@/pages/cashier/EncounterBillingPanel';
+import { SimulatedTransferQr } from '@/pages/cashier/SimulatedTransferQr';
 import {
   Invoice,
   CreateInvoicePayload,
@@ -77,6 +81,24 @@ export const BillingInvoicesPage: React.FC = () => {
     title: string;
     message: string;
   } | null>(null);
+
+  // Mở sẵn hộp thoại thu tiền khi được chuyển từ bảng điều khiển ("Lập hóa đơn" ở Dashboard)
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const openId = (location.state as { openInvoiceId?: string } | null)?.openInvoiceId;
+    if (!openId) return;
+    navigate(location.pathname, { replace: true, state: null });
+    billingService
+      .getInvoiceById(openId)
+      .then((res) => {
+        if (res.data.status === 'UNPAID') setPayingInvoice(res.data);
+        else setViewingInvoice(res.data);
+      })
+      .catch((err: unknown) =>
+        setAlertMessage({ type: 'destructive', title: 'Không mở được hóa đơn', message: getApiErrorMessage(err, 'Vui lòng thử lại.') })
+      );
+  }, [location.state, location.pathname, navigate]);
 
   // 1. Query: Billing Summary (Doanh thu & Số lượng)
   const {
@@ -133,11 +155,11 @@ export const BillingInvoicesPage: React.FC = () => {
         message: `Hóa đơn ${res.data.invoiceCode} cho bệnh nhân ${res.data.patientName} với tổng tiền ${formatVND(res.data.totalAmount)} đã được tạo.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'destructive',
         title: 'Không thể lập hóa đơn',
-        message: err.response?.data?.message || 'Vui lòng kiểm tra lại thông tin dịch vụ.',
+        message: getApiErrorMessage(err, 'Vui lòng kiểm tra lại thông tin dịch vụ.'),
       });
     },
   });
@@ -149,17 +171,19 @@ export const BillingInvoicesPage: React.FC = () => {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['billing'] });
       setPayingInvoice(null);
+      // Mở ngay phiếu thu để in cho bệnh nhân
+      setViewingInvoice(res.data);
       setAlertMessage({
         type: 'success',
         title: 'Thanh toán thành công',
         message: `Hóa đơn ${res.data.invoiceCode} đã thanh toán thành công số tiền ${formatVND(res.data.paidAmount)} qua hình thức ${res.data.paymentMethod === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản'}.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'destructive',
         title: 'Thanh toán thất bại',
-        message: err.response?.data?.message || 'Có lỗi xảy ra khi xác nhận thanh toán.',
+        message: getApiErrorMessage(err, 'Có lỗi xảy ra khi xác nhận thanh toán.'),
       });
     },
   });
@@ -178,11 +202,11 @@ export const BillingInvoicesPage: React.FC = () => {
         message: `Hóa đơn ${res.data.invoiceCode} đã chuyển sang trạng thái ĐÃ HỦY.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'destructive',
         title: 'Không thể hủy hóa đơn',
-        message: err.response?.data?.message || 'Không thể hủy hóa đơn này.',
+        message: getApiErrorMessage(err, 'Không thể hủy hóa đơn này.'),
       });
     },
   });
@@ -287,6 +311,9 @@ export const BillingInvoicesPage: React.FC = () => {
       },
     });
   };
+
+  const currentRoles = authService.getCurrentUser()?.roles ?? [];
+  const canBillEncounters = currentRoles.includes('ROLE_CASHIER') || currentRoles.includes('ROLE_ADMIN');
 
   const summary = summaryData?.data;
   const invoices = invoicesData?.data?.items || [];
@@ -429,6 +456,27 @@ export const BillingInvoicesPage: React.FC = () => {
         </Card>
       </div>
 
+      {/* 1b. Lập hóa đơn từ lượt khám (chỉ Thu ngân / Admin) */}
+      {canBillEncounters && (
+        <EncounterBillingPanel
+          onInvoiceReady={(inv) => {
+            setPayMethod('CASH');
+            setTransactionRef('');
+            setPayNotes('');
+            if (inv.status === 'UNPAID') {
+              setPayingInvoice(inv);
+            } else {
+              setViewingInvoice(inv);
+            }
+            setAlertMessage({
+              type: 'success',
+              title: 'Hóa đơn từ lượt khám đã sẵn sàng',
+              message: `Hóa đơn ${inv.invoiceCode} (${inv.items.length} dịch vụ) tổng ${formatVND(inv.totalAmount)}.`,
+            });
+          }}
+        />
+      )}
+
       {/* 2. Filter & Search Toolbar */}
       <Card>
         <CardContent className="p-4">
@@ -561,6 +609,7 @@ export const BillingInvoicesPage: React.FC = () => {
                 <tbody className="divide-y divide-slate-100">
                   {invoices.map((inv) => {
                     const isUnpaid = inv.status === 'UNPAID';
+                    const canCollect = isUnpaid && canBillEncounters;
                     const isPaid = inv.status === 'PAID';
                     const isCancelled = inv.status === 'CANCELLED';
 
@@ -635,7 +684,7 @@ export const BillingInvoicesPage: React.FC = () => {
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1.5">
                             {/* Nút Thanh toán khi UNPAID */}
-                            {isUnpaid && (
+                            {canCollect && (
                               <Button
                                 size="sm"
                                 onClick={() => {
@@ -665,7 +714,7 @@ export const BillingInvoicesPage: React.FC = () => {
                             </Button>
 
                             {/* Nút Hủy khi UNPAID */}
-                            {isUnpaid && (
+                            {canCollect && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -895,7 +944,7 @@ export const BillingInvoicesPage: React.FC = () => {
       {/* ========================================================================= */}
       {payingInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl bg-white shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-xl bg-white shadow-2xl border border-slate-100 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-200 bg-teal-50 px-6 py-4">
               <div className="flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-teal-700" />
@@ -920,6 +969,20 @@ export const BillingInvoicesPage: React.FC = () => {
                   <span className="text-slate-500">Bệnh nhân:</span>
                   <span className="font-semibold text-slate-800">{payingInvoice.patientName}</span>
                 </div>
+                {payingInvoice.items?.length > 0 && (
+                  <ul className="space-y-0.5 border-t border-slate-200 pt-1.5">
+                    {payingInvoice.items.map((it, idx) => (
+                      <li key={it.id ?? idx} className="flex justify-between gap-2 text-[11px]">
+                        <span className="text-slate-600 truncate">
+                          {it.serviceName}
+                          {it.quantity > 1 ? ` × ${it.quantity}` : ''}
+                          {it.sourceType === 'EXAM_FEE' ? ' (phí khám)' : it.sourceType === 'SERVICE_ORDER' ? ' (chỉ định)' : ''}
+                        </span>
+                        <span className="font-mono text-slate-800 shrink-0">{formatVND(it.totalPrice)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="flex justify-between pt-1 border-t border-slate-200 font-bold text-sm">
                   <span className="text-slate-800">Số tiền cần thu:</span>
                   <span className="text-emerald-700 font-mono text-base">
@@ -969,6 +1032,7 @@ export const BillingInvoicesPage: React.FC = () => {
                     <QrCode className="h-4 w-4" />
                     <span>Mô phỏng chuyển khoản Napas 24/7</span>
                   </div>
+                  <SimulatedTransferQr invoiceCode={payingInvoice.invoiceCode} amount={payingInvoice.totalAmount} />
                   <div>
                     <label className="block text-[11px] text-slate-600 mb-0.5">
                       Mã tham chiếu ngân hàng / Số bút toán (tùy chọn)

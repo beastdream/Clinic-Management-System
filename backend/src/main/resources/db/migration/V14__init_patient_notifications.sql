@@ -1,5 +1,5 @@
 -- ==========================================================================================
--- V13: THÔNG BÁO CHO BỆNH NHÂN (xác nhận đặt lịch, nhắc lịch khám tự động, hủy lịch)
+-- V14: THÔNG BÁO CHO BỆNH NHÂN (xác nhận đặt lịch, nhắc lịch khám tự động, hủy lịch)
 -- ==========================================================================================
 
 CREATE TABLE IF NOT EXISTS patient_notifications (

@@ -2,9 +2,12 @@ package com.clinicmanagement.clinical.service;
 
 import com.clinicmanagement.audit.entity.AuditLog;
 import com.clinicmanagement.audit.repository.AuditLogRepository;
-import com.clinicmanagement.billing.entity.Invoice;
-import com.clinicmanagement.billing.entity.InvoiceItem;
+import com.clinicmanagement.billing.event.InvoicePaidEvent;
 import com.clinicmanagement.billing.repository.InvoiceItemRepository;
+import com.clinicmanagement.clinical.event.EncounterBillingChangedEvent;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import com.clinicmanagement.billing.repository.InvoiceRepository;
 import com.clinicmanagement.clinic.entity.ServiceItem;
 import com.clinicmanagement.clinic.entity.ServicePrice;
@@ -45,6 +48,12 @@ public class ClinicalServiceOrderService {
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
     private final AuditLogRepository auditLogRepository;
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
 
     public ClinicalServiceOrderService(
             ServiceOrderRepository serviceOrderRepository,
@@ -105,8 +114,8 @@ public class ClinicalServiceOrderService {
 
         ServiceOrder saved = serviceOrderRepository.save(order);
 
-        // Tự động đẩy vào hóa đơn viện phí nếu có hóa đơn UNPAID cho ca khám
-        linkToBillingInvoice(encounter, patient, serviceItem, price);
+        // Báo module viện phí đồng bộ hóa đơn chưa thanh toán của đúng lượt khám này
+        publishBillingChanged(encounter.getId());
 
         recordAudit(currentUserId, currentUsername, "CREATE_SERVICE_ORDER", "service_orders", saved.getId(),
                 "Chỉ định dịch vụ " + serviceItem.getName() + " cho ca khám " + encounter.getEncounterCode());
@@ -188,9 +197,13 @@ public class ClinicalServiceOrderService {
         if ("COMPLETED".equalsIgnoreCase(order.getStatus())) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST, "Dịch vụ đã hoàn tất thực hiện và có kết quả, không thể hủy");
         }
+        if ("PAID".equalsIgnoreCase(order.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST, "Bệnh nhân đã thanh toán chỉ định này, không thể hủy (cần làm thủ tục hoàn tiền)");
+        }
 
         order.setStatus("CANCELLED");
         serviceOrderRepository.save(order);
+        publishBillingChanged(order.getEncounterId());
 
         recordAudit(currentUserId, currentUsername, "CANCEL_SERVICE_ORDER", "service_orders", order.getId(),
                 "Hủy chỉ định dịch vụ " + order.getOrderCode());
@@ -205,42 +218,28 @@ public class ClinicalServiceOrderService {
         return currentDoctor;
     }
 
-    private void linkToBillingInvoice(Encounter encounter, Patient patient, ServiceItem serviceItem, BigDecimal price) {
-        // Tìm hóa đơn chưa thanh toán của ca khám (hoặc của bệnh nhân)
-        List<Invoice> unpaidInvoices = invoiceRepository.findByPatientIdAndDeletedAtIsNullOrderByCreatedAtDesc(patient.getId()).stream()
-                .filter(inv -> "UNPAID".equalsIgnoreCase(inv.getStatus()))
-                .toList();
-
-        Invoice targetInvoice;
-        if (!unpaidInvoices.isEmpty()) {
-            targetInvoice = unpaidInvoices.get(0);
-        } else {
-            // Khởi tạo hóa đơn mới
-            targetInvoice = new Invoice();
-            targetInvoice.setInvoiceCode("HD-" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-" + (invoiceRepository.count() + 1));
-            targetInvoice.setPatientId(patient.getId());
-            targetInvoice.setEncounterId(encounter.getId());
-            targetInvoice.setStatus("UNPAID");
-            targetInvoice.setTotalAmount(BigDecimal.ZERO);
-            targetInvoice.setPaidAmount(BigDecimal.ZERO);
-            targetInvoice = invoiceRepository.save(targetInvoice);
+    /**
+     * Thông báo module viện phí đồng bộ hóa đơn của lượt khám (chạy đồng bộ trong cùng transaction).
+     * Viện phí tự gom phí khám + chỉ định vào đúng hóa đơn của lượt khám này, không gắn nhầm hóa đơn khác.
+     */
+    private void publishBillingChanged(String encounterId) {
+        if (eventPublisher != null && encounterId != null) {
+            eventPublisher.publishEvent(new EncounterBillingChangedEvent(encounterId));
         }
+    }
 
-        // Thêm chi tiết hóa đơn
-        InvoiceItem item = new InvoiceItem();
-        item.setInvoice(targetInvoice);
-        item.setServiceId(serviceItem.getId());
-        item.setServiceCode(serviceItem.getCode());
-        item.setServiceName(serviceItem.getName());
-        item.setQuantity(1);
-        item.setUnitPrice(price);
-        item.setTotalPrice(price);
-        invoiceItemRepository.save(item);
-
-        // Cập nhật lại tổng tiền hóa đơn
-        BigDecimal newTotal = targetInvoice.getTotalAmount().add(price);
-        targetInvoice.setTotalAmount(newTotal);
-        invoiceRepository.save(targetInvoice);
+    /** Thu ngân thu tiền xong: các chỉ định nằm trong hóa đơn chuyển sang PAID để khoa CLS thực hiện. */
+    @EventListener
+    public void onInvoicePaid(InvoicePaidEvent event) {
+        if (event.serviceOrderIds() == null || event.serviceOrderIds().isEmpty()) {
+            return;
+        }
+        serviceOrderRepository.findAllById(event.serviceOrderIds()).stream()
+                .filter(o -> "PENDING".equalsIgnoreCase(o.getStatus()))
+                .forEach(o -> {
+                    o.setStatus("PAID");
+                    serviceOrderRepository.save(o);
+                });
     }
 
     private ServiceOrderDto mapToDto(ServiceOrder order, Patient patient, StaffProfile doctor) {
@@ -281,7 +280,8 @@ public class ClinicalServiceOrderService {
         log.setAction(action);
         log.setEntityName(entityName);
         log.setEntityId(entityId);
-        log.setNewValues(detail);
+        // Cột audit_logs.new_values có kiểu JSON: phải ghi JSON hợp lệ, không ghi chuỗi thường
+        log.setNewValues(JsonText.wrap("detail", detail));
         auditLogRepository.save(log);
     }
 }

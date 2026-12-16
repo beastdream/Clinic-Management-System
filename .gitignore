@@ -1,4 +1,3 @@
-
 # ==========================================
 # Clinic Management System
 # Spring Boot + React + MySQL
@@ -7,16 +6,36 @@
 # Environment variables and secrets
 **/.env
 **/.env.*
+.envrc
 !**/.env.example
 !**/.env.sample
 !**/.env.template
+secrets/
+**/secrets/
+.npmrc
+**/.npmrc
+.htpasswd
 
-
-# Local Spring Boot configuration
+# Local & production Spring Boot configuration (never commit real secrets)
 **/application-local.yml
 **/application-local.yaml
 **/application-local.properties
 **/application-secret*.yml
+**/application-secret*.yaml
+**/application-secret*.properties
+**/application-prod*.yml
+**/application-prod*.yaml
+**/application-prod*.properties
+**/application-staging*.yml
+**/application-staging*.yaml
+**/application-staging*.properties
+**/application-override*.yml
+**/application-override*.yaml
+**/application-override*.properties
+
+# Docker local overrides
+docker-compose.override.yml
+docker-compose.override.yaml
 
 # Frontend - React / Vite / Node.js
 **/node_modules/
@@ -53,8 +72,9 @@ pnpm-debug.log*
 Thumbs.db
 Desktop.ini
 
-# Logs and temporary files
+# Logs and temporary files (including rotated logs such as *.log.1, *.log.gz)
 *.log
+*.log.*
 logs/
 **/logs/
 *.tmp
@@ -63,22 +83,39 @@ logs/
 *.swp
 *.swo
 
-# Local database and backups
+# Local database dumps, backups, and exported reports (prevent leaking medical data)
 *.sqlite
 *.sqlite3
 *.db
 *.dump
 *.sql.gz
+*backup*.sql
+*dump*.sql
+Bao_Cao_*.csv
+*.xlsx
 mysql_data/
 mysql-data/
 db_data/
 
-# Private keys and certificates
+# Private keys, certificates, and OAuth/Cloud credentials
 *.pem
 *.key
+*.crt
+*.cer
+*.der
 *.p12
 *.pfx
 *.jks
+*.keystore
+*.truststore
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+client_secret*.json
+*credentials*.json
+*service-account*.json
+google-services.json
 
 # Python utilities (if any)
 __pycache__/

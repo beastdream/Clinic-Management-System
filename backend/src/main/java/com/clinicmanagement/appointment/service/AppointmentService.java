@@ -2,8 +2,11 @@ package com.clinicmanagement.appointment.service;
 
 import com.clinicmanagement.appointment.dto.AppointmentResponse;
 import com.clinicmanagement.appointment.dto.CreateAppointmentRequest;
+import com.clinicmanagement.appointment.dto.ReceptionDtos;
 import com.clinicmanagement.appointment.entity.Appointment;
+import com.clinicmanagement.appointment.entity.PatientQueue;
 import com.clinicmanagement.appointment.repository.AppointmentRepository;
+import com.clinicmanagement.audit.service.AuditTrailService;
 import com.clinicmanagement.clinic.entity.Room;
 import com.clinicmanagement.clinic.entity.Specialty;
 import com.clinicmanagement.clinic.repository.RoomRepository;
@@ -21,9 +24,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class AppointmentService {
@@ -35,17 +42,32 @@ public class AppointmentService {
     private final StaffProfileRepository staffProfileRepository;
     private final SpecialtyRepository specialtyRepository;
     private final RoomRepository roomRepository;
+    private final ReceptionQueueService queueService;
+    private final AuditTrailService auditTrailService;
+
+    /** Múi giờ nghiệp vụ của phòng khám (dùng để xác định "hôm nay" khi tiếp đón). */
+    static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private Clock clock = Clock.system(CLINIC_ZONE);
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               PatientRepository patientRepository,
                               StaffProfileRepository staffProfileRepository,
                               SpecialtyRepository specialtyRepository,
-                              RoomRepository roomRepository) {
+                              RoomRepository roomRepository,
+                              ReceptionQueueService queueService,
+                              AuditTrailService auditTrailService) {
         this.appointmentRepository = appointmentRepository;
         this.patientRepository = patientRepository;
         this.staffProfileRepository = staffProfileRepository;
         this.specialtyRepository = specialtyRepository;
         this.roomRepository = roomRepository;
+        this.queueService = queueService;
+        this.auditTrailService = auditTrailService;
+    }
+
+    /** Chỉ dùng trong unit test để cố định "hôm nay". */
+    void setClock(Clock clock) {
+        this.clock = clock;
     }
 
     @Transactional
@@ -91,17 +113,8 @@ public class AppointmentService {
             room = roomRepository.findById(doctor.getRoomId()).orElse(null);
         }
 
-        // 5. Sinh mã lịch hẹn duy nhất LH-YYYYMMDD-XXXX
-        String dateStr = request.getAppointmentDate().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long count = appointmentRepository.count() + 1;
-        String appointmentCode = String.format("LH-%s-%03d", dateStr, count);
-        while (appointmentRepository.existsByAppointmentCode(appointmentCode)) {
-            count++;
-            appointmentCode = String.format("LH-%s-%03d", dateStr, count);
-        }
-
         Appointment apt = new Appointment();
-        apt.setAppointmentCode(appointmentCode);
+        apt.setAppointmentCode(generateAppointmentCode(request.getAppointmentDate()));
         apt.setPatientId(patient.getId());
         apt.setDoctorId(doctor != null ? doctor.getId() : null);
         apt.setSpecialtyId(specialty.getId());
@@ -115,25 +128,106 @@ public class AppointmentService {
 
         Appointment saved = appointmentRepository.save(apt);
         log.info("Đặt lịch hẹn thành công: [{}] cho bệnh nhân [{}]", saved.getAppointmentCode(), patient.getFullName());
+        auditTrailService.record("CREATE_APPOINTMENT", "appointments", saved.getId(), null, Map.of(
+                "appointmentCode", saved.getAppointmentCode(),
+                "patientCode", patient.getPatientCode(),
+                "date", String.valueOf(saved.getAppointmentDate()),
+                "time", String.valueOf(saved.getAppointmentTime()),
+                "type", saved.getAppointmentType()));
 
         return enrichResponse(saved, patient, doctor, specialty, room);
     }
 
+    /**
+     * Tiếp đón (check-in) bệnh nhân đã đặt lịch và cấp số thứ tự hàng chờ.
+     * Gọi lại cho lịch hẹn đã check-in sẽ trả về số thứ tự đã cấp, không cấp số mới.
+     */
     @Transactional
-    public AppointmentResponse checkInAppointment(String id) {
+    public AppointmentResponse checkInAppointment(String id, String priority) {
         Appointment apt = appointmentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPOINTMENT_NOT_FOUND));
 
-        if ("CANCELLED".equals(apt.getStatus())) {
-            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể tiếp đón lịch hẹn đã bị hủy");
+        switch (apt.getStatus()) {
+            case "CANCELLED" -> throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể tiếp đón lịch hẹn đã bị hủy");
+            case "COMPLETED" -> throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lịch hẹn đã hoàn thành khám");
+            case "IN_PROGRESS" -> throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bệnh nhân đang được khám, không cần tiếp đón lại");
+            case "NO_SHOW" -> throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lịch hẹn đã được đánh dấu vắng mặt");
+            default -> { }
         }
-        if ("COMPLETED".equals(apt.getStatus())) {
-            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lịch hẹn đã hoàn thành khám");
+        if (!LocalDate.now(clock).equals(apt.getAppointmentDate())) {
+            throw new BusinessException(ErrorCode.APPOINTMENT_NOT_TODAY,
+                    "Lịch hẹn này vào ngày " + apt.getAppointmentDate() + ", chỉ tiếp đón được trong đúng ngày hẹn");
         }
 
+        boolean alreadyCheckedIn = "CHECKED_IN".equals(apt.getStatus());
         apt.setStatus("CHECKED_IN");
         Appointment saved = appointmentRepository.save(apt);
-        log.info("Tiếp đón (Check-in) lịch hẹn thành công: [{}]", saved.getAppointmentCode());
+        PatientQueue queue = queueService.assignQueueNumber(saved, priority);
+
+        if (!alreadyCheckedIn) {
+            log.info("Tiếp đón lịch hẹn [{}] - cấp STT {}", saved.getAppointmentCode(), queue.getQueueNumber());
+            auditTrailService.record("CHECK_IN_APPOINTMENT", "appointments", saved.getId(),
+                    Map.of("status", "CONFIRMED"),
+                    Map.of("status", "CHECKED_IN",
+                            "queueNumber", queue.getQueueNumber(),
+                            "roomId", queue.getRoomId(),
+                            "priority", queue.getPriority()));
+        }
+        return enrichResponse(saved);
+    }
+
+    /**
+     * Tiếp nhận bệnh nhân vãng lai (đến quầy, chưa đặt lịch): tạo lượt đăng ký khám hôm nay,
+     * check-in và cấp số thứ tự trong cùng một transaction.
+     */
+    @Transactional
+    public AppointmentResponse receiveWalkIn(ReceptionDtos.WalkInRequest request) {
+        Patient patient = patientRepository.findByIdAndDeletedAtIsNull(request.patientId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
+        Specialty specialty = specialtyRepository.findById(request.specialtyId())
+                .filter(Specialty::isActive)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "Không tìm thấy chuyên khoa đang hoạt động"));
+
+        StaffProfile doctor = null;
+        if (request.doctorId() != null && !request.doctorId().isBlank()) {
+            doctor = staffProfileRepository.findById(request.doctorId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.DOCTOR_NOT_FOUND));
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        boolean alreadyWaiting = appointmentRepository
+                .existsByPatientIdAndSpecialtyIdAndAppointmentDateAndStatusIn(
+                        patient.getId(), specialty.getId(), today, List.of("CHECKED_IN", "IN_PROGRESS"));
+        if (alreadyWaiting) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "Bệnh nhân " + patient.getFullName() + " đã có số thứ tự chuyên khoa " + specialty.getName() + " hôm nay");
+        }
+
+        LocalTime now = LocalTime.now(clock).withSecond(0).withNano(0);
+        Appointment apt = new Appointment();
+        apt.setAppointmentCode(generateAppointmentCode(today));
+        apt.setPatientId(patient.getId());
+        apt.setDoctorId(doctor != null ? doctor.getId() : null);
+        apt.setSpecialtyId(specialty.getId());
+        apt.setRoomId(doctor != null ? doctor.getRoomId() : null);
+        apt.setAppointmentDate(today);
+        apt.setAppointmentTime(now);
+        apt.setShift(now.getHour() < 12 ? "MORNING" : (now.getHour() < 17 ? "AFTERNOON" : "EVENING"));
+        apt.setReason(request.reason());
+        apt.setAppointmentType("WALK_IN");
+        apt.setStatus("CHECKED_IN");
+
+        Appointment saved = appointmentRepository.save(apt);
+        PatientQueue queue = queueService.assignQueueNumber(saved, request.priority());
+
+        log.info("Tiếp nhận vãng lai [{}] cho bệnh nhân [{}] - STT {}", saved.getAppointmentCode(),
+                patient.getPatientCode(), queue.getQueueNumber());
+        auditTrailService.record("RECEIVE_WALK_IN", "appointments", saved.getId(), null, Map.of(
+                "appointmentCode", saved.getAppointmentCode(),
+                "patientCode", patient.getPatientCode(),
+                "specialty", specialty.getName(),
+                "queueNumber", queue.getQueueNumber(),
+                "priority", queue.getPriority()));
         return enrichResponse(saved);
     }
 
@@ -161,17 +255,30 @@ public class AppointmentService {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Không thể hủy lịch hẹn đã hoàn thành khám");
         }
 
+        if ("CANCELLED".equals(apt.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Lịch hẹn đã được hủy trước đó");
+        }
+        if ("IN_PROGRESS".equals(apt.getStatus())) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Bệnh nhân đang được khám, không thể hủy lịch hẹn");
+        }
+
+        String oldStatus = apt.getStatus();
         apt.setStatus("CANCELLED");
         apt.setCancellationReason(reason != null && !reason.isBlank() ? reason.trim() : "Hủy theo yêu cầu của bệnh nhân hoặc phòng khám");
         Appointment saved = appointmentRepository.save(apt);
         log.info("Hủy lịch hẹn thành công: [{}] - Lý do: {}", saved.getAppointmentCode(), saved.getCancellationReason());
+        auditTrailService.record("CANCEL_APPOINTMENT", "appointments", saved.getId(),
+                Map.of("status", oldStatus),
+                Map.of("status", "CANCELLED", "reason", saved.getCancellationReason()));
         return enrichResponse(saved);
     }
 
     @Transactional(readOnly = true)
     public Page<AppointmentResponse> getAppointments(String status, LocalDate date, String doctorId, String patientId, Pageable pageable) {
         Page<Appointment> page;
-        if (date != null && status != null && !status.isBlank()) {
+        if (date != null && patientId != null && !patientId.isBlank()) {
+            page = appointmentRepository.findByPatientIdAndAppointmentDate(patientId, date, pageable);
+        } else if (date != null && status != null && !status.isBlank()) {
             page = appointmentRepository.findByAppointmentDateAndStatus(date, status, pageable);
         } else if (date != null) {
             page = appointmentRepository.findByAppointmentDate(date, pageable);
@@ -232,6 +339,24 @@ public class AppointmentService {
         if (room != null) {
             resp.setRoomName(room.getName());
         }
+        if (!"PENDING".equals(apt.getStatus()) && !"CONFIRMED".equals(apt.getStatus()) && apt.getId() != null) {
+            queueService.findByAppointmentId(apt.getId()).ifPresent(q -> {
+                resp.setQueueNumber(q.getQueueNumber());
+                resp.setQueuePriority(q.getPriority());
+            });
+        }
         return resp;
+    }
+
+    /** Sinh mã lịch hẹn duy nhất LH-YYYYMMDD-XXX. */
+    private String generateAppointmentCode(LocalDate date) {
+        String dateStr = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+        long count = appointmentRepository.count() + 1;
+        String appointmentCode = String.format("LH-%s-%03d", dateStr, count);
+        while (appointmentRepository.existsByAppointmentCode(appointmentCode)) {
+            count++;
+            appointmentCode = String.format("LH-%s-%03d", dateStr, count);
+        }
+        return appointmentCode;
     }
 }

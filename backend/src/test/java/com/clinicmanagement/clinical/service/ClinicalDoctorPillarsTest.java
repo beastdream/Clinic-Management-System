@@ -217,7 +217,11 @@ class ClinicalDoctorPillarsTest {
     }
 
     @Test
-    void createServiceOrder_linksToUnpaidInvoiceForAssignedDoctor() {
+    void createServiceOrder_notifiesBillingToSyncInvoiceOfThisEncounter() {
+        org.springframework.context.ApplicationEventPublisher publisher =
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class);
+        serviceOrderService.setEventPublisher(publisher);
+
         Encounter encounter = new Encounter();
         encounter.setId("enc-1");
         encounter.setEncounterCode("PK-001");
@@ -255,7 +259,6 @@ class ClinicalDoctorPillarsTest {
         when(serviceItemRepository.findById("svc-1")).thenReturn(Optional.of(service));
         when(servicePriceRepository.findFirstByServiceIdAndActiveTrueOrderByEffectiveFromDesc("svc-1")).thenReturn(Optional.of(price));
         when(serviceOrderRepository.save(any(ServiceOrder.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(invoiceRepository.findByPatientIdAndDeletedAtIsNullOrderByCreatedAtDesc("pat-1")).thenReturn(List.of(existingInvoice));
 
         ServiceOrderDto dto = serviceOrderService.createServiceOrder(
                 new CreateServiceOrderRequest("enc-1", "svc-1", "URGENT", "Nhịn ăn sáng"),
@@ -265,7 +268,10 @@ class ClinicalDoctorPillarsTest {
 
         assertThat(dto.priority()).isEqualTo("URGENT");
         assertThat(dto.price()).isEqualByComparingTo("150000");
-        assertThat(existingInvoice.getTotalAmount()).isEqualByComparingTo("350000");
-        verify(invoiceItemRepository).save(any());
+        // Không còn gắn tiền vào hóa đơn bất kỳ của bệnh nhân (có thể là của lần khám khác):
+        // module viện phí nhận sự kiện và đồng bộ hóa đơn của đúng lượt khám enc-1
+        assertThat(existingInvoice.getTotalAmount()).isEqualByComparingTo("200000");
+        verify(publisher).publishEvent(new com.clinicmanagement.clinical.event.EncounterBillingChangedEvent("enc-1"));
+        org.mockito.Mockito.verifyNoInteractions(invoiceItemRepository);
     }
 }

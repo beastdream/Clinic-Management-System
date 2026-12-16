@@ -31,7 +31,30 @@ public class InvoiceItem extends BaseEntity {
     @Column(name = "total_price", precision = 15, scale = 2, nullable = false)
     private BigDecimal totalPrice = BigDecimal.ZERO;
 
+    /** Nguồn của dòng hóa đơn: MANUAL (thu ngân nhập), EXAM_FEE (phí khám), SERVICE_ORDER (chỉ định CLS). */
+    @Column(name = "source_type", length = 20, nullable = false)
+    private String sourceType = "MANUAL";
+
+    @Column(name = "service_order_id", columnDefinition = "CHAR(36)")
+    private String serviceOrderId;
+
     public InvoiceItem() {
+    }
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
+    }
+
+    public String getServiceOrderId() {
+        return serviceOrderId;
+    }
+
+    public void setServiceOrderId(String serviceOrderId) {
+        this.serviceOrderId = serviceOrderId;
     }
 
     public Invoice getInvoice() {

@@ -16,6 +16,10 @@ public interface EncounterRepository extends JpaRepository<Encounter, String> {
 
     Optional<Encounter> findByIdAndDeletedAtIsNull(String id);
 
+    /** Lượt khám trong khoảng thời gian (dùng cho quầy thu ngân lập hóa đơn theo ngày). */
+    List<Encounter> findByEncounterDateTimeBetweenAndDeletedAtIsNullOrderByEncounterDateTimeDesc(
+            java.time.LocalDateTime from, java.time.LocalDateTime to);
+
     Optional<Encounter> findByEncounterCodeAndDeletedAtIsNull(String encounterCode);
 
     Optional<Encounter> findByAppointmentIdAndDeletedAtIsNull(String appointmentId);

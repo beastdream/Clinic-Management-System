@@ -21,6 +21,9 @@ export interface AppointmentItem {
   status: string; // PENDING, CONFIRMED, CHECKED_IN, IN_PROGRESS, COMPLETED, CANCELLED
   cancellationReason?: string;
   createdAt: string;
+  /** Số thứ tự hàng chờ (có sau khi check-in). */
+  queueNumber?: number;
+  queuePriority?: string;
 }
 
 export interface CreateAppointmentInput {

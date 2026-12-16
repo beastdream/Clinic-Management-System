@@ -12,6 +12,7 @@ import {
   ShieldAlert,
   BarChart3,
   CalendarCheck,
+  UserRoundCheck,
   Receipt,
   Pill,
   Truck,
@@ -53,10 +54,16 @@ const navGroups: NavGroup[] = [
     groupTitle: 'Tiếp Đón & Thu Ngân',
     items: [
       {
-        name: 'Lịch hẹn & Tiếp đón',
+        name: 'Tiếp đón tại quầy',
+        href: '/reception',
+        icon: UserRoundCheck,
+        badge: 'Tiếp tân',
+        allowedRoles: ['ROLE_RECEPTIONIST'],
+      },
+      {
+        name: 'Lịch hẹn',
         href: '/appointments',
         icon: CalendarCheck,
-        badge: 'Tiếp tân',
         allowedRoles: ['ROLE_RECEPTIONIST'],
       },
       {

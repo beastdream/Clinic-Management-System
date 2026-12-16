@@ -50,6 +50,12 @@ public enum ErrorCode {
     INVOICE_CANNOT_BE_CANCELLED("INVOICE_CANNOT_BE_CANCELLED", "Không thể hủy hóa đơn đã thanh toán", HttpStatus.BAD_REQUEST),
     SERVICE_PRICE_NOT_FOUND("SERVICE_PRICE_NOT_FOUND", "Không tìm thấy bảng giá khả dụng cho dịch vụ yêu cầu", HttpStatus.NOT_FOUND),
     INVALID_PAYMENT_AMOUNT("INVALID_PAYMENT_AMOUNT", "Số tiền thanh toán không hợp lệ", HttpStatus.BAD_REQUEST),
+    INVOICE_ALREADY_EXISTS_FOR_ENCOUNTER("INVOICE_ALREADY_EXISTS_FOR_ENCOUNTER", "Lượt khám này đã có hóa đơn chưa hủy, không thể lập trùng", HttpStatus.CONFLICT),
+    NOTHING_TO_BILL("NOTHING_TO_BILL", "Lượt khám không có dịch vụ nào để lập hóa đơn", HttpStatus.BAD_REQUEST),
+    // Reception & queue domain errors
+    NO_ROOM_FOR_QUEUE("NO_ROOM_FOR_QUEUE", "Chưa có phòng khám hoạt động cho chuyên khoa này để cấp số thứ tự", HttpStatus.BAD_REQUEST),
+    APPOINTMENT_NOT_TODAY("APPOINTMENT_NOT_TODAY", "Chỉ được tiếp đón (check-in) lịch hẹn của ngày hôm nay", HttpStatus.BAD_REQUEST),
+    PATIENT_IDENTITY_EXISTS("PATIENT_IDENTITY_EXISTS", "Số CCCD/CMND đã thuộc về một hồ sơ bệnh nhân khác", HttpStatus.CONFLICT),
     // System & Admin domain errors
     USER_NOT_FOUND("USER_NOT_FOUND", "Không tìm thấy tài khoản người dùng yêu cầu", HttpStatus.NOT_FOUND),
     SYSTEM_MAINTENANCE_MODE("SYSTEM_MAINTENANCE_MODE", "Hệ thống đang trong chế độ bảo trì định kỳ. Vui lòng quay lại sau", HttpStatus.SERVICE_UNAVAILABLE),
