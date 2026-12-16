@@ -83,7 +83,7 @@
 | 5.3 | Quản lý Nhà cung cấp Dược phẩm (`/pharmacy/suppliers`) | PHARMACIST | `COMPLETE` |
 | 5.4 | Nhập kho Dược phẩm theo Đơn mua (Số Lô, Hạn sử dụng, Giá vốn) (`/pharmacy/purchase-orders`) | PHARMACIST | `COMPLETE` |
 | 5.5 | Cơ chế Khóa bi quan (`Pessimistic Lock`) chống Race Condition kho (khóa thuốc → khóa lô, kèm `@Version`; khóa đơn thuốc + UNIQUE chống cấp phát trùng) | PHARMACIST | `COMPLETE` |
-| 5.6 | Xuất kho Cấp phát Thuốc theo Đơn tự động **FEFO** (`/pharmacy/dispensing`: hàng chờ, phân bổ lô dự kiến, cảnh báo dị ứng, phiếu cấp phát ghi rõ lô/HSD). *Chưa kiểm tra "đã thanh toán tiền thuốc" — chờ hóa đơn hỗ trợ dòng thuốc* | PHARMACIST | `COMPLETE` |
+| 5.6 | Xuất kho Cấp phát Thuốc theo Đơn tự động **FEFO** (`/pharmacy/dispensing`: hàng chờ, phân bổ lô dự kiến, cảnh báo dị ứng, phiếu cấp phát ghi rõ lô/HSD). Chặn cấp phát khi lượt khám chưa lập hóa đơn hoặc còn hóa đơn chưa thanh toán. *Chưa kiểm tra riêng tiền thuốc — chờ hóa đơn hỗ trợ dòng thuốc* | PHARMACIST | `COMPLETE` |
 | 5.7 | Cảnh báo Thuốc sắp hết hạn (<= 90 ngày) & Dưới tồn tối thiểu | PHARMACIST | `COMPLETE` |
 | 5.8 | Điều chỉnh Kiểm kê Tồn kho Thủ công & Ghi nhận Audit Log (ADMIN chỉ xem) | PHARMACIST, ADMIN | `COMPLETE` |
 

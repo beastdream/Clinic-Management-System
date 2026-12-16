@@ -196,6 +196,8 @@ function DispensingModal({
   const query = useQuery({
     queryKey: ['pharmacy', 'dispensing', 'detail', prescriptionId],
     queryFn: () => pharmacyService.getDispensingDetail(prescriptionId),
+    // Thu ngân có thể vừa thu tiền xong: luôn lấy trạng thái thanh toán và tồn kho mới nhất khi mở đơn
+    refetchOnMount: 'always',
   });
   const detail = query.data?.data;
   const pending = !!detail && !detail.dispensation;

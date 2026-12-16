@@ -1,5 +1,7 @@
 package com.clinicmanagement.inventory.service;
 
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.EncounterPaymentStatusResponse;
+import com.clinicmanagement.billing.service.InvoiceService;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.AllergyAlertDto;
 import com.clinicmanagement.clinical.entity.Prescription;
 import com.clinicmanagement.clinical.entity.PrescriptionItem;
@@ -40,8 +42,9 @@ import java.util.stream.Collectors;
  *   <li>Khóa dòng đơn thuốc + ràng buộc UNIQUE(prescription_id) chống cấp phát trùng.</li>
  *   <li>Xuất kho từng thuốc theo FEFO trong cùng 1 transaction: thiếu bất kỳ thuốc nào thì hoàn tác toàn bộ.</li>
  *   <li>Đơn có thuốc trùng tiền sử dị ứng phải được dược sĩ xác nhận đã trao đổi với bác sĩ.</li>
+ *   <li>Lượt khám phải có hóa đơn và đã thanh toán đủ tại quầy Thu ngân.</li>
  * </ul>
- * Chưa kiểm tra "đã thanh toán tiền thuốc" vì hóa đơn (invoice_items) chưa hỗ trợ dòng thuốc.
+ * Hóa đơn (invoice_items) chưa có dòng thuốc nên chỉ kiểm tra được phí khám và cận lâm sàng, chưa gồm tiền thuốc.
  */
 @Service
 public class DispensingService {
@@ -58,6 +61,7 @@ public class DispensingService {
     private final MedicineBatchRepository batchRepository;
     private final StockService stockService;
     private final ClinicalPrescriptionService clinicalPrescriptionService;
+    private final InvoiceService invoiceService;
     private final PharmacyMapper mapper;
     private final PharmacyAuditService auditService;
     private final Clock clock;
@@ -68,10 +72,11 @@ public class DispensingService {
                              MedicineBatchRepository batchRepository,
                              StockService stockService,
                              ClinicalPrescriptionService clinicalPrescriptionService,
+                             InvoiceService invoiceService,
                              PharmacyMapper mapper,
                              PharmacyAuditService auditService) {
         this(prescriptionRepository, dispensationRepository, batchRepository, stockService,
-                clinicalPrescriptionService, mapper, auditService, Clock.system(PharmacyMapper.CLINIC_ZONE));
+                clinicalPrescriptionService, invoiceService, mapper, auditService, Clock.system(PharmacyMapper.CLINIC_ZONE));
     }
 
     DispensingService(DispensingPrescriptionRepository prescriptionRepository,
@@ -79,6 +84,7 @@ public class DispensingService {
                       MedicineBatchRepository batchRepository,
                       StockService stockService,
                       ClinicalPrescriptionService clinicalPrescriptionService,
+                      InvoiceService invoiceService,
                       PharmacyMapper mapper,
                       PharmacyAuditService auditService,
                       Clock clock) {
@@ -87,6 +93,7 @@ public class DispensingService {
         this.batchRepository = batchRepository;
         this.stockService = stockService;
         this.clinicalPrescriptionService = clinicalPrescriptionService;
+        this.invoiceService = invoiceService;
         this.mapper = mapper;
         this.auditService = auditService;
         this.clock = clock;
@@ -177,18 +184,30 @@ public class DispensingService {
     }
 
     /** Lý do không thể cấp phát (null = có thể cấp phát). */
-    private static String blockingReason(Prescription p, String encounterStatus, boolean alreadyDispensed,
-                                         List<DispensingLine> lines) {
+    private String blockingReason(Prescription p, String encounterStatus, boolean alreadyDispensed,
+                                  List<DispensingLine> lines) {
         if (alreadyDispensed || RX_DISPENSED.equals(p.getStatus())) return "Đơn thuốc đã được cấp phát";
         if (RX_CANCELLED.equals(p.getStatus())) return "Đơn thuốc đã bị hủy";
         if (!RX_ACTIVE.equals(p.getStatus())) return "Trạng thái đơn thuốc không hợp lệ để cấp phát";
         if (!ENCOUNTER_COMPLETED.equals(encounterStatus)) {
             return "Bác sĩ chưa hoàn tất lượt khám, đơn thuốc còn có thể thay đổi";
         }
+        String unpaidReason = unpaidReason(p.getEncounterId());
+        if (unpaidReason != null) return unpaidReason;
         if (lines.isEmpty()) return "Đơn thuốc không có thuốc nào";
         List<String> missing = lines.stream().filter(l -> !l.sufficient()).map(DispensingLine::medicineName).toList();
         if (!missing.isEmpty()) return "Không đủ tồn kho còn hạn dùng: " + String.join(", ", missing);
         return null;
+    }
+
+    /** Lượt khám chưa lập hóa đơn hoặc còn hóa đơn chưa thu thì chưa được nhận thuốc (null = đã thanh toán đủ). */
+    private String unpaidReason(String encounterId) {
+        EncounterPaymentStatusResponse payment = invoiceService.getEncounterPaymentStatus(encounterId);
+        if (payment.fullyPaid()) return null;
+        return payment.invoices().isEmpty()
+                ? "Lượt khám chưa được lập hóa đơn. Vui lòng hướng dẫn bệnh nhân đến quầy Thu ngân"
+                : "Bệnh nhân còn " + payment.unpaidInvoiceCount()
+                + " hóa đơn chưa thanh toán. Vui lòng hướng dẫn bệnh nhân đến quầy Thu ngân";
     }
 
     /** Xem trước phân bổ lô FEFO cho từng dòng, có tính đến cùng một thuốc xuất hiện nhiều dòng. */
@@ -259,6 +278,10 @@ public class DispensingService {
         if (!ENCOUNTER_COMPLETED.equals(encounterStatus)) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION,
                     "Bác sĩ chưa hoàn tất lượt khám, đơn thuốc còn có thể thay đổi nên chưa thể cấp phát");
+        }
+        String unpaidReason = unpaidReason(p.getEncounterId());
+        if (unpaidReason != null) {
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, unpaidReason);
         }
 
         List<PrescriptionItem> items = sortedItems(p);

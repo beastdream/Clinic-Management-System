@@ -1,5 +1,8 @@
 package com.clinicmanagement.inventory.service;
 
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.EncounterPaymentStatusResponse;
+import com.clinicmanagement.billing.dto.EncounterBillingDtos.InvoiceBrief;
+import com.clinicmanagement.billing.service.InvoiceService;
 import com.clinicmanagement.clinical.dto.DoctorPillarDtos.AllergyAlertDto;
 import com.clinicmanagement.clinical.entity.Prescription;
 import com.clinicmanagement.clinical.entity.PrescriptionItem;
@@ -50,6 +53,7 @@ class DispensingServiceTest {
     @Mock MedicineBatchRepository batchRepository;
     @Mock StockService stockService;
     @Mock ClinicalPrescriptionService clinicalPrescriptionService;
+    @Mock InvoiceService invoiceService;
     @Mock PharmacyMapper mapper;
     @Mock PharmacyAuditService auditService;
 
@@ -62,7 +66,7 @@ class DispensingServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(ZONE).plusHours(9).toInstant(), ZONE);
         service = new DispensingService(prescriptionRepository, dispensationRepository, batchRepository, stockService,
-                clinicalPrescriptionService, mapper, auditService, clock);
+                clinicalPrescriptionService, invoiceService, mapper, auditService, clock);
 
         // Đơn: thuốc B (6 viên) đứng trước thuốc A (10 viên) để kiểm tra thứ tự khóa theo medicineId
         prescription = new Prescription();
@@ -83,6 +87,7 @@ class DispensingServiceTest {
         when(prescriptionRepository.lockStatusForUpdate(RX_ID)).thenReturn(Optional.of("ACTIVE"));
         when(prescriptionRepository.findActiveById(RX_ID)).thenReturn(Optional.of(prescription));
         when(prescriptionRepository.findEncounterStatus("enc-1")).thenReturn(Optional.of("COMPLETED"));
+        when(invoiceService.getEncounterPaymentStatus("enc-1")).thenReturn(payment(true, "PAID"));
         when(prescriptionRepository.findPatients(anyCollection())).thenReturn(List.of());
         when(prescriptionRepository.findStaffProfiles(anyCollection())).thenReturn(List.of());
         when(clinicalPrescriptionService.checkAllergySafety(eq("patient-1"), anyList()))
@@ -113,6 +118,15 @@ class DispensingServiceTest {
                         new FefoAllocationLine("batch-a2", "A-NEW", TODAY.plusDays(400), 6)));
         when(stockService.deductFefo(eq("med-b"), eq(6), anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(List.of(new FefoAllocationLine("batch-b1", "B-01", TODAY.plusDays(200), 6)));
+    }
+
+    /** Không truyền trạng thái hóa đơn nào = lượt khám chưa lập hóa đơn. */
+    private static EncounterPaymentStatusResponse payment(boolean fullyPaid, String... invoiceStatuses) {
+        List<InvoiceBrief> invoices = Arrays.stream(invoiceStatuses)
+                .map(s -> new InvoiceBrief("inv-" + s, "HD-" + s, s, new BigDecimal("150000"))).toList();
+        int unpaid = (int) invoices.stream().filter(i -> "UNPAID".equals(i.status())).count();
+        return new EncounterPaymentStatusResponse("enc-1", fullyPaid, unpaid,
+                new BigDecimal("150000").multiply(BigDecimal.valueOf(unpaid)), invoices);
     }
 
     private static PrescriptionItem item(String id, String medicineId, String name, int qty) {
@@ -187,6 +201,30 @@ class DispensingServiceTest {
                 .isEqualTo(ErrorCode.INVALID_STATE_TRANSITION);
         verifyNoInteractions(stockService);
         assertThat(prescription.getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void dispense_whenInvoiceUnpaid_isRejectedAndStockUntouched() {
+        when(invoiceService.getEncounterPaymentStatus("enc-1")).thenReturn(payment(false, "PAID", "UNPAID"));
+
+        assertThatThrownBy(() -> service.dispense(RX_ID, new DispenseRequest(false, null), PHARMACIST))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("1 hóa đơn chưa thanh toán")
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_STATE_TRANSITION);
+        verifyNoInteractions(stockService);
+        verify(dispensationRepository, never()).save(any());
+        assertThat(prescription.getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void dispense_whenEncounterNotBilled_isRejected() {
+        when(invoiceService.getEncounterPaymentStatus("enc-1")).thenReturn(payment(false));
+
+        assertThatThrownBy(() -> service.dispense(RX_ID, new DispenseRequest(false, null), PHARMACIST))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("chưa được lập hóa đơn");
+        verifyNoInteractions(stockService);
     }
 
     @Test
