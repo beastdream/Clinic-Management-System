@@ -55,6 +55,11 @@ public class Invoice extends BaseEntity {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
+    /** Khóa lạc quan: hai giao dịch cùng sửa một hóa đơn thì giao dịch sau bị từ chối. */
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<InvoiceItem> items = new ArrayList<>();
 
@@ -185,6 +190,19 @@ public class Invoice extends BaseEntity {
 
     public List<InvoiceItem> getItems() {
         return items;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    /** Tính lại tổng tiền từ các dòng hóa đơn (BigDecimal, không dùng số thực). */
+    public BigDecimal recalculateTotal() {
+        BigDecimal total = items.stream()
+                .map(InvoiceItem::getTotalPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        this.totalAmount = total;
+        return total;
     }
 
     public void setItems(List<InvoiceItem> items) {

@@ -18,6 +18,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/LoadingSkeleton';
+import { receptionService } from '@/services/receptionService';
+import { todayIso } from '@/lib/utils';
+import { QueueTicketData, QueueTicketModal } from './components/QueueTicketModal';
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
   PENDING: { label: 'Chờ xác nhận', className: 'bg-slate-100 text-slate-700 border-slate-200' },
@@ -27,14 +30,6 @@ const STATUS_LABELS: Record<string, { label: string; className: string }> = {
   COMPLETED: { label: 'Hoàn thành', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   CANCELLED: { label: 'Đã hủy', className: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
-
-/** Ngày hôm nay theo giờ máy, dạng YYYY-MM-DD (không dùng toISOString vì lệch múi giờ UTC). */
-function todayIso(): string {
-  const d = new Date();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
 
 const isAwaitingCheckIn = (a: AppointmentItem) => a.status === 'PENDING' || a.status === 'CONFIRMED';
 
@@ -55,11 +50,24 @@ export const ReceptionistDashboard: React.FC = () => {
     refetchInterval: 30000,
   });
 
+  const [ticket, setTicket] = React.useState<QueueTicketData | null>(null);
+
   const checkInMutation = useMutation({
-    mutationFn: (id: string) => appointmentService.checkInAppointment(id),
-    onSuccess: () => {
+    mutationFn: (id: string) => receptionService.checkIn(id, 'NORMAL'),
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['reception', 'queue'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      const apt = res.data;
+      setTicket({
+        queueNumber: apt.queueNumber ?? 0,
+        priority: apt.queuePriority,
+        patientName: apt.patientName,
+        roomName: apt.roomName,
+        specialtyName: apt.specialtyName,
+        doctorName: apt.doctorName,
+        appointmentCode: apt.appointmentCode,
+      });
     },
   });
 
@@ -132,11 +140,18 @@ export const ReceptionistDashboard: React.FC = () => {
                 Lịch hẹn hôm nay chưa khám xong, sắp theo giờ hẹn. Bấm "Tiếp đón" khi bệnh nhân đến quầy.
               </CardDescription>
             </div>
-            <Link to="/appointments">
-              <Button size="sm" variant="outline" className="text-xs h-8 gap-1">
-                Xem tất cả <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
+            <div className="flex gap-2">
+              <Link to="/appointments">
+                <Button size="sm" variant="outline" className="text-xs h-8 gap-1">
+                  Xem tất cả <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+              <Link to="/reception">
+                <Button size="sm" className="text-xs h-8 gap-1">
+                  Mở quầy tiếp đón <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -160,6 +175,7 @@ export const ReceptionistDashboard: React.FC = () => {
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 text-slate-500 text-left">
                   <tr>
+                    <th className="py-2.5 px-4 font-semibold">STT</th>
                     <th className="py-2.5 px-4 font-semibold">Giờ hẹn</th>
                     <th className="py-2.5 px-4 font-semibold">Bệnh nhân</th>
                     <th className="py-2.5 px-4 font-semibold">Chuyên khoa / Bác sĩ</th>
@@ -173,6 +189,9 @@ export const ReceptionistDashboard: React.FC = () => {
                     const pendingThis = checkInMutation.isPending && checkInMutation.variables === a.id;
                     return (
                       <tr key={a.id} className="hover:bg-slate-50/60">
+                        <td className="py-2.5 px-4 font-mono text-sm font-black text-teal-700">
+                          {a.queueNumber ? String(a.queueNumber).padStart(3, '0') : '—'}
+                        </td>
                         <td className="py-2.5 px-4 font-mono font-semibold text-slate-800">
                           {a.appointmentTime?.slice(0, 5)}
                         </td>
@@ -200,7 +219,7 @@ export const ReceptionistDashboard: React.FC = () => {
                               onClick={() => checkInMutation.mutate(a.id)}
                             >
                               <LogIn className="h-3 w-3" />
-                              {pendingThis ? 'Đang tiếp đón...' : 'Tiếp đón'}
+                              {pendingThis ? 'Đang tiếp đón...' : 'Check-in & cấp số'}
                             </Button>
                           ) : (
                             <span className="text-[11px] text-slate-400">—</span>
@@ -215,6 +234,7 @@ export const ReceptionistDashboard: React.FC = () => {
           )}
         </CardContent>
       </Card>
+      <QueueTicketModal ticket={ticket} onClose={() => setTicket(null)} />
     </section>
   );
 };

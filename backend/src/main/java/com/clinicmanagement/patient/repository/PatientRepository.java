@@ -40,5 +40,14 @@ public interface PatientRepository extends JpaRepository<Patient, String> {
             "LOWER(p.patientCode) LIKE LOWER(CONCAT('%', :search, '%')))")
     List<Patient> searchActivePatientsList(@Param("search") String search);
 
+    /** Tra cứu tại quầy tiếp đón: theo họ tên, SĐT, mã bệnh nhân hoặc số CCCD/CMND. */
+    @Query("SELECT p FROM Patient p WHERE p.deletedAt IS NULL AND (" +
+            "LOWER(p.fullName) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+            "p.phone LIKE CONCAT('%', :keyword, '%') OR " +
+            "p.identityCardNo LIKE CONCAT('%', :keyword, '%') OR " +
+            "LOWER(p.patientCode) LIKE LOWER(CONCAT('%', :keyword, '%'))) " +
+            "ORDER BY p.fullName ASC")
+    List<Patient> searchForReception(@Param("keyword") String keyword, Pageable pageable);
+
     long countByDeletedAtIsNull();
 }

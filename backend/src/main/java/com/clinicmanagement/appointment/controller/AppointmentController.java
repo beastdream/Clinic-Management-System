@@ -3,6 +3,7 @@ package com.clinicmanagement.appointment.controller;
 import com.clinicmanagement.appointment.dto.AppointmentResponse;
 import com.clinicmanagement.appointment.dto.CancelAppointmentRequest;
 import com.clinicmanagement.appointment.dto.CreateAppointmentRequest;
+import com.clinicmanagement.appointment.dto.ReceptionDtos;
 import com.clinicmanagement.appointment.service.AppointmentService;
 import com.clinicmanagement.common.response.ApiResponse;
 import com.clinicmanagement.common.response.PageResponse;
@@ -43,10 +44,13 @@ public class AppointmentController {
 
     @PatchMapping("/{id}/check-in")
     @PreAuthorize("hasAnyRole('RECEPTIONIST', 'ADMIN')")
-    @Operation(summary = "Tiếp đón bệnh nhân (Check-in)", description = "Chuyển trạng thái lịch hẹn sang CHECKED_IN")
-    public ResponseEntity<ApiResponse<AppointmentResponse>> checkIn(@PathVariable String id) {
-        AppointmentResponse response = appointmentService.checkInAppointment(id);
-        return ResponseEntity.ok(ApiResponse.success("Tiếp đón bệnh nhân thành công", response));
+    @Operation(summary = "Tiếp đón bệnh nhân (Check-in)", description = "Chuyển lịch hẹn hôm nay sang CHECKED_IN và cấp số thứ tự hàng chờ")
+    public ResponseEntity<ApiResponse<AppointmentResponse>> checkIn(
+            @PathVariable String id,
+            @Valid @RequestBody(required = false) ReceptionDtos.CheckInRequest request
+    ) {
+        AppointmentResponse response = appointmentService.checkInAppointment(id, request != null ? request.priority() : null);
+        return ResponseEntity.ok(ApiResponse.success("Tiếp đón thành công - STT " + response.getQueueNumber(), response));
     }
 
     @PatchMapping("/{id}/complete")
@@ -70,7 +74,7 @@ public class AppointmentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'DOCTOR', 'ADMIN', 'CASHIER', 'PATIENT')")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'DOCTOR', 'ADMIN', 'CASHIER')")
     @Operation(summary = "Danh sách lịch hẹn khám (Phân trang và lọc)", description = "Lấy danh sách lịch hẹn theo ngày, trạng thái, bác sĩ hoặc bệnh nhân")
     public ResponseEntity<ApiResponse<PageResponse<AppointmentResponse>>> getAppointments(
             @RequestParam(required = false) String status,
@@ -96,7 +100,7 @@ public class AppointmentController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'DOCTOR', 'ADMIN', 'CASHIER', 'PATIENT')")
+    @PreAuthorize("hasAnyRole('RECEPTIONIST', 'DOCTOR', 'ADMIN', 'CASHIER')")
     @Operation(summary = "Xem chi tiết lịch hẹn", description = "Tra cứu chi tiết lịch hẹn theo UUID")
     public ResponseEntity<ApiResponse<AppointmentResponse>> getAppointmentById(@PathVariable String id) {
         AppointmentResponse response = appointmentService.getAppointmentById(id);

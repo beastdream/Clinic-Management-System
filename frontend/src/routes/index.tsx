@@ -10,6 +10,7 @@ import { GoogleCompleteProfilePage } from '@/pages/auth/GoogleCompleteProfilePag
 import { HealthDashboardPage } from '@/pages/HealthDashboardPage';
 import { PatientsPage } from '@/pages/PatientsPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
+import { ReceptionDeskPage } from '@/pages/receptionist/ReceptionDeskPage';
 import { DoctorsPage } from '@/pages/DoctorsPage';
 import { ClinicalEncountersPage } from '@/pages/clinical/ClinicalEncountersPage';
 import { BillingInvoicesPage } from '@/pages/billing/BillingInvoicesPage';
@@ -83,6 +84,16 @@ export const AppRoutes: React.FC = () => {
               deniedMessage="Chỉ có Bác sĩ phụ trách mới được phép truy cập và xem hồ sơ bệnh nhân. Quản trị viên (ADMIN) và các vai trò khác không có quyền xem hồ sơ bệnh nhân theo quy tắc bảo mật y tế."
             >
               <PatientsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Tiếp đón tại quầy: tra cứu / tạo hồ sơ, check-in, cấp số thứ tự, hàng chờ - CHỈ TIẾP TÂN */}
+        <Route
+          path="reception"
+          element={
+            <RoleGuard allowedRoles={['ROLE_RECEPTIONIST']}>
+              <ReceptionDeskPage />
             </RoleGuard>
           }
         />

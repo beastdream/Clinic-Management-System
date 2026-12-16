@@ -6,6 +6,30 @@ export interface InvoiceItem {
   unitPrice: number;
   quantity: number;
   totalPrice: number;
+  /** MANUAL (thu ngân nhập), EXAM_FEE (phí khám), SERVICE_ORDER (chỉ định cận lâm sàng) */
+  sourceType?: 'MANUAL' | 'EXAM_FEE' | 'SERVICE_ORDER';
+}
+
+export interface InvoiceBrief {
+  invoiceId: string;
+  invoiceCode: string;
+  status: 'UNPAID' | 'PAID' | 'CANCELLED';
+  totalAmount: number;
+}
+
+/** Lượt khám trong ngày và tình trạng lập hóa đơn ở quầy thu ngân. */
+export interface BillableEncounter {
+  encounterId: string;
+  encounterCode: string;
+  encounterDateTime: string;
+  encounterStatus: string;
+  patientId: string;
+  patientCode?: string;
+  patientName?: string;
+  doctorName?: string;
+  billingState: 'NOT_BILLED' | 'UNPAID' | 'PAID' | 'NEEDS_UPDATE';
+  unbilledOrderCount: number;
+  invoices: InvoiceBrief[];
 }
 
 export interface PaymentItem {

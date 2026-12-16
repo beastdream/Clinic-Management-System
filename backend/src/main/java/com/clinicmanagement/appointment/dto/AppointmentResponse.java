@@ -27,6 +27,9 @@ public class AppointmentResponse {
     private String status;
     private String cancellationReason;
     private Instant createdAt;
+    /** Số thứ tự hàng chờ (chỉ có sau khi check-in). */
+    private Integer queueNumber;
+    private String queuePriority;
 
     public AppointmentResponse() {
     }
@@ -200,6 +203,22 @@ public class AppointmentResponse {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Integer getQueueNumber() {
+        return queueNumber;
+    }
+
+    public void setQueueNumber(Integer queueNumber) {
+        this.queueNumber = queueNumber;
+    }
+
+    public String getQueuePriority() {
+        return queuePriority;
+    }
+
+    public void setQueuePriority(String queuePriority) {
+        this.queuePriority = queuePriority;
     }
 }
 

@@ -7,6 +7,7 @@ import {
   CreateInvoicePayload,
   PayInvoicePayload,
   CancelInvoicePayload,
+  BillableEncounter,
 } from '@/types/billing';
 
 export interface InvoiceQueryParams {
@@ -51,6 +52,19 @@ export const billingService = {
 
   payInvoice: async (id: string, data: PayInvoicePayload): Promise<ApiResponse<Invoice>> => {
     const res = await apiClient.post<ApiResponse<Invoice>>(`/billing/invoices/${id}/pay`, data);
+    return res.data;
+  },
+
+  /** Lập (hoặc cập nhật) hóa đơn từ lượt khám: phí khám + chỉ định cận lâm sàng chưa tính tiền. */
+  createInvoiceFromEncounter: async (encounterId: string): Promise<ApiResponse<Invoice>> => {
+    const res = await apiClient.post<ApiResponse<Invoice>>(`/billing/invoices/from-encounter/${encounterId}`);
+    return res.data;
+  },
+
+  getBillableEncounters: async (date?: string): Promise<ApiResponse<BillableEncounter[]>> => {
+    const res = await apiClient.get<ApiResponse<BillableEncounter[]>>('/billing/invoices/billable-encounters', {
+      params: date ? { date } : undefined,
+    });
     return res.data;
   },
 

@@ -61,8 +61,39 @@ public class InvoiceController {
                 .body(ApiResponse.success("Tạo hóa đơn viện phí thành công", response));
     }
 
+    @PostMapping("/from-encounter/{encounterId}")
+    @PreAuthorize("hasAnyRole('CASHIER', 'ADMIN')")
+    @Operation(summary = "Lập hóa đơn từ lượt khám", description = "Gom phí khám và các chỉ định cận lâm sàng chưa tính tiền của lượt khám vào hóa đơn (giá tính trên máy chủ)")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> createFromEncounter(@PathVariable String encounterId) {
+        String currentUserId = SecurityContextHelper.getCurrentUserId()
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        InvoiceResponse response = invoiceService.createInvoiceFromEncounter(encounterId, currentUserId);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Lập hóa đơn từ lượt khám thành công", response));
+    }
+
+    @GetMapping("/billable-encounters")
+    @PreAuthorize("hasAnyRole('CASHIER', 'ADMIN')")
+    @Operation(summary = "Lượt khám trong ngày & tình trạng lập hóa đơn", description = "Dùng ở quầy thu ngân để biết lượt khám nào chưa lập / chưa thu tiền")
+    public ResponseEntity<ApiResponse<List<EncounterBillingDtos.BillableEncounterResponse>>> getBillableEncounters(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+    ) {
+        LocalDate day = date != null ? date : LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        return ResponseEntity.ok(ApiResponse.success("Lấy danh sách lượt khám thành công", invoiceService.getBillableEncounters(day)));
+    }
+
+    @GetMapping("/encounter/{encounterId}/payment-status")
+    @PreAuthorize("hasAnyRole('CASHIER', 'PHARMACIST', 'DOCTOR', 'ADMIN')")
+    @Operation(summary = "Trạng thái thanh toán của lượt khám", description = "Dược sĩ kiểm tra bệnh nhân đã thanh toán đủ trước khi cấp phát thuốc")
+    public ResponseEntity<ApiResponse<EncounterBillingDtos.EncounterPaymentStatusResponse>> getEncounterPaymentStatus(
+            @PathVariable String encounterId
+    ) {
+        return ResponseEntity.ok(ApiResponse.success("Lấy trạng thái thanh toán thành công",
+                invoiceService.getEncounterPaymentStatus(encounterId)));
+    }
+
     @PostMapping("/{id}/pay")
-    @PreAuthorize("hasAnyRole('CASHIER', 'ADMIN', 'RECEPTIONIST')")
+    @PreAuthorize("hasAnyRole('CASHIER', 'ADMIN')")
     @Operation(summary = "Ghi nhận thanh toán hóa đơn", description = "Thanh toán hóa đơn bằng tiền mặt hoặc chuyển khoản mô phỏng, chống thanh toán trùng")
     public ResponseEntity<ApiResponse<InvoiceResponse>> payInvoice(
             @PathVariable String id,

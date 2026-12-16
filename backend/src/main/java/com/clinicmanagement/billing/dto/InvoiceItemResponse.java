@@ -11,6 +11,16 @@ public class InvoiceItemResponse {
     private BigDecimal unitPrice;
     private int quantity;
     private BigDecimal totalPrice;
+    /** MANUAL, EXAM_FEE, SERVICE_ORDER */
+    private String sourceType;
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
+    }
 
     public InvoiceItemResponse() {
     }
