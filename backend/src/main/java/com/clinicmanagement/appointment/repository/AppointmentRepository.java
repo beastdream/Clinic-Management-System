@@ -40,6 +40,11 @@ public interface AppointmentRepository extends JpaRepository<Appointment, String
 
     Page<Appointment> findByPatientId(String patientId, Pageable pageable);
 
+    Page<Appointment> findByPatientIdAndAppointmentDate(String patientId, LocalDate appointmentDate, Pageable pageable);
+
+    boolean existsByPatientIdAndSpecialtyIdAndAppointmentDateAndStatusIn(
+            String patientId, String specialtyId, LocalDate appointmentDate, java.util.Collection<String> statuses);
+
     long countByAppointmentDate(LocalDate appointmentDate);
 
     long countByStatusIn(java.util.Collection<String> statuses);

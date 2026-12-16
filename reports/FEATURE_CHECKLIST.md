@@ -51,11 +51,11 @@
 | STT | Hạng mục / Tính năng | Vai trò liên quan | Trạng thái |
 | :---: | :--- | :--- | :---: |
 | 3.1 | Flyway Migration `V3__init_patient_appointment_queue.sql` & `V4__seed_comprehensive_demo_data.sql` | Developer | `COMPLETE` |
-| 3.2 | Quản lý Hồ sơ Bệnh nhân (Tìm kiếm CCCD/SĐT, Sinh mã `BN-XXX`)| RECEPTIONIST, DOCTOR | `COMPLETE` |
+| 3.2 | Quản lý Hồ sơ Bệnh nhân (Tìm kiếm CCCD/SĐT, Sinh mã `BN-XXX`); quầy tiếp đón tra cứu theo họ tên/SĐT/CCCD/mã BN (`GET /reception/patients`, chỉ thông tin hành chính) và tạo hồ sơ mới chặn trùng CCCD (`POST /reception/patients`, react-hook-form + zod) | RECEPTIONIST, DOCTOR | `COMPLETE` |
 | 3.3 | Quản lý Bác sĩ & Chuyên khoa (`/doctors`) | ADMIN, RECEPTIONIST | `COMPLETE` |
 | 3.4 | Đặt lịch hẹn Khám bệnh (Tại quầy / Qua điện thoại / Lọc chuyên khoa) | RECEPTIONIST, PATIENT | `COMPLETE` |
-| 3.5 | Tiếp đón & Check-in Bệnh nhân tại quầy | RECEPTIONIST | `COMPLETE` |
-| 3.6 | Điều phối Hàng chờ Phòng khám (Cấp STT, Hàng chờ tiếp đón) | RECEPTIONIST, DOCTOR | `COMPLETE` |
+| 3.5 | Tiếp đón & Check-in Bệnh nhân tại quầy (`/reception`): check-in đúng ngày hẹn, tiếp nhận vãng lai (`POST /reception/walk-in`), ghi `audit_logs` cho tạo hồ sơ / check-in / hủy lịch | RECEPTIONIST | `COMPLETE` |
+| 3.6 | Điều phối Hàng chờ Phòng khám: cấp STT theo phòng/ngày khi check-in (khóa bi quan dòng phòng, không cấp trùng số), mức ưu tiên (cao tuổi, mang thai, cấp cứu), in phiếu số, hàng chờ tự cập nhật theo tiến độ khám (`GET /reception/queue`) | RECEPTIONIST, DOCTOR | `COMPLETE` |
 | 3.7 | Xử lý Hủy lịch hẹn & Đổi trạng thái lịch hẹn | RECEPTIONIST, SYSTEM | `COMPLETE` |
 
 ---
@@ -96,11 +96,14 @@
 | 6.1 | Flyway Migration `V6__init_billing_invoices.sql` & `V7__add_updated_at_to_payments.sql` | Developer | `COMPLETE` |
 | 6.2 | Tự động Tính toán Viện phí trên Backend (Server-side calculation, `DECIMAL(15, 2)` / `BigDecimal`) | SYSTEM, CASHIER | `COMPLETE` |
 | 6.3 | Thu tiền Đa phương thức (Tiền mặt `CASH`, QR Chuyển khoản `BANK_TRANSFER`) | CASHIER | `COMPLETE` |
-| 6.4 | Cơ chế Chống thanh toán trùng & Chặn thanh toán hóa đơn hủy | CASHIER | `COMPLETE` |
+| 6.4 | Cơ chế Chống thanh toán trùng & Chặn thanh toán hóa đơn hủy: khóa bi quan `SELECT ... FOR UPDATE` khi thu/hủy + `@Version` (Flyway `V12`); đã kiểm thử 2 yêu cầu thu tiền đồng thời chỉ ghi nhận 1 giao dịch | CASHIER | `COMPLETE` |
 | 6.5 | Phân loại trạng thái Hóa đơn (`UNPAID`, `PAID`, `CANCELLED`) & Hủy hóa đơn lưu vết | CASHIER, ADMIN | `COMPLETE` |
 | 6.6 | Xem Chi tiết & In Phiếu Hóa đơn viện phí chuẩn y tế (`window.print()`) | CASHIER, PATIENT | `COMPLETE` |
 | 6.7 | Báo cáo Doanh thu Viện phí thực thu (Loại trừ triệt để hóa đơn đã hủy) | CASHIER, ADMIN | `COMPLETE` |
 | 6.8 | Giao diện Quản lý Viện phí React TypeScript (`/billing`) & Phân trang, Lọc theo ngày | CASHIER, RECEPTIONIST, ADMIN | `COMPLETE` |
+| 6.9 | Lập hóa đơn từ lượt khám (`POST /billing/invoices/from-encounter/{id}`): phí khám theo chuyên khoa + chỉ định CLS phát sinh, tự đồng bộ khi bác sĩ thêm/hủy chỉ định, hóa đơn bổ sung nếu đã thu; chặn lập trùng hóa đơn cho cùng lượt khám | CASHIER | `COMPLETE` |
+| 6.10 | Thu tiền xong chuyển chỉ định CLS sang `PAID`; API trạng thái thanh toán lượt khám cho Dược sĩ kiểm tra trước khi cấp phát (`GET /billing/invoices/encounter/{id}/payment-status`); QR chuyển khoản giả lập; mở phiếu thu để in ngay sau thanh toán | CASHIER, PHARMACIST | `COMPLETE` |
+| 6.11 | Phân quyền: chỉ Thu ngân/Admin được thu tiền, hủy hóa đơn; bệnh nhân chưa liên kết hồ sơ không xem được hóa đơn của người khác; bệnh nhân không gọi được API lịch hẹn nội bộ | CASHIER, PATIENT | `COMPLETE` |
 
 ---
 

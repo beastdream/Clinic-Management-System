@@ -334,7 +334,8 @@ public class ClinicalPrescriptionService {
         log.setAction(action);
         log.setEntityName(entityName);
         log.setEntityId(entityId);
-        log.setNewValues(detail);
+        // Cột audit_logs.new_values có kiểu JSON: phải ghi JSON hợp lệ, không ghi chuỗi thường
+        log.setNewValues(JsonText.wrap("detail", detail));
         auditLogRepository.save(log);
     }
 }

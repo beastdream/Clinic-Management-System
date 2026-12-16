@@ -37,9 +37,14 @@ apiClient.interceptors.response.use(
       }
       return Promise.reject(data || new Error(`Lỗi máy chủ (${status})`));
     } else if (error.request) {
-      // Request made but no response received (Backend down or network error)
+      // Request made but no response received (Backend down, timeout or network error)
+      const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
       return Promise.reject(
-        new Error('Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra cổng 8080.')
+        new Error(
+          timedOut
+            ? 'Máy chủ phản hồi quá lâu. Dữ liệu có thể chưa được lưu — vui lòng tải lại để kiểm tra trước khi thao tác lại.'
+            : 'Mất kết nối tới máy chủ. Vui lòng kiểm tra mạng hoặc liên hệ quản trị viên, rồi thử lại.'
+        )
       );
     } else {
       return Promise.reject(error);

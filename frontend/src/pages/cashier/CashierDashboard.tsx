@@ -1,5 +1,6 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { EncounterBillingPanel } from './EncounterBillingPanel';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -18,6 +19,7 @@ import { Skeleton } from '@/components/ui/LoadingSkeleton';
 import { formatDateTime, formatVND } from '@/lib/utils';
 
 export const CashierDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const summaryQuery = useQuery({
     queryKey: ['billing', 'summary'],
     queryFn: () => billingService.getBillingSummary(),
@@ -92,6 +94,12 @@ export const CashierDashboard: React.FC = () => {
           })}
         </div>
       )}
+
+      <EncounterBillingPanel
+        compact
+        limit={6}
+        onInvoiceReady={(inv) => navigate("/billing", { state: { openInvoiceId: inv.id } })}
+      />
 
       <Card className="border-slate-200 bg-white">
         <CardHeader className="pb-3 border-b border-slate-100">
