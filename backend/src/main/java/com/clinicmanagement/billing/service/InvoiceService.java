@@ -139,7 +139,7 @@ public class InvoiceService {
         if (encounterId != null) {
             // Lượt khám đã có hóa đơn thì phải dùng chức năng "Lập hóa đơn từ lượt khám" để tránh tính tiền trùng
             invoiceRepository.lockEncounterForBilling(encounterId);
-            if (!invoiceRepository.findActiveByEncounterId(encounterId).isEmpty()) {
+            if (!invoiceRepository.findActiveByEncounterIdForUpdate(encounterId).isEmpty()) {
                 throw new BusinessException(ErrorCode.INVOICE_ALREADY_EXISTS_FOR_ENCOUNTER);
             }
         }
@@ -506,7 +506,7 @@ public class InvoiceService {
         // Tuần tự hóa theo lượt khám: hai thu ngân (hoặc bác sĩ + thu ngân) thao tác cùng lúc không tạo hóa đơn trùng
         invoiceRepository.lockEncounterForBilling(encounterId);
 
-        List<Invoice> activeInvoices = invoiceRepository.findActiveByEncounterId(encounterId);
+        List<Invoice> activeInvoices = invoiceRepository.findActiveByEncounterIdForUpdate(encounterId);
         Invoice unpaid = activeInvoices.stream().filter(i -> "UNPAID".equals(i.getStatus())).findFirst().orElse(null);
         List<ServiceOrder> orders = serviceOrderRepository.findByEncounterIdOrderByCreatedAtDesc(encounterId);
         Set<String> cancelledOrderIds = new HashSet<>();

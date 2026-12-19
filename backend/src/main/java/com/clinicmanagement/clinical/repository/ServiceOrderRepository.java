@@ -17,5 +17,7 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Stri
     Optional<ServiceOrder> findByOrderCode(String orderCode);
 
     long count();
+
+    boolean existsByOrderCode(String orderCode);
 }
 

@@ -11,6 +11,7 @@ import com.clinicmanagement.clinical.repository.PrescriptionItemRepository;
 import com.clinicmanagement.clinical.repository.PrescriptionRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.inventory.entity.Medicine;
 import com.clinicmanagement.inventory.repository.MedicineRepository;
 import com.clinicmanagement.patient.entity.Patient;
@@ -55,6 +56,7 @@ public class ClinicalPrescriptionService {
     private final StaffProfileRepository staffProfileRepository;
     private final MedicineRepository medicineRepository;
     private final AuditLogRepository auditLogRepository;
+    private final CodeSequenceService codeSequenceService;
 
     public ClinicalPrescriptionService(
             PrescriptionRepository prescriptionRepository,
@@ -63,8 +65,10 @@ public class ClinicalPrescriptionService {
             PatientRepository patientRepository,
             StaffProfileRepository staffProfileRepository,
             MedicineRepository medicineRepository,
-            AuditLogRepository auditLogRepository
+            AuditLogRepository auditLogRepository,
+            CodeSequenceService codeSequenceService
     ) {
+        this.codeSequenceService = codeSequenceService;
         this.prescriptionRepository = prescriptionRepository;
         this.prescriptionItemRepository = prescriptionItemRepository;
         this.encounterRepository = encounterRepository;
@@ -322,8 +326,7 @@ public class ClinicalPrescriptionService {
 
     private String generatePrescriptionCode() {
         String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long count = prescriptionRepository.count() + 1;
-        return String.format("DT-%s-%03d", dateStr, count);
+        return codeSequenceService.nextCode("DT-" + dateStr + "-", 3, prescriptionRepository::existsByPrescriptionCode);
     }
 
     private void recordAudit(String userId, String username, String action, String entityName, String entityId, String detail) {

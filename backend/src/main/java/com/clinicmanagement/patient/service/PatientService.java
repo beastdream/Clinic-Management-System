@@ -2,6 +2,7 @@ package com.clinicmanagement.patient.service;
 
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.patient.dto.CreatePatientRequest;
 import com.clinicmanagement.patient.dto.PatientResponse;
 import com.clinicmanagement.patient.dto.UpdatePatientRequest;
@@ -9,6 +10,7 @@ import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientRepository;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
+import com.clinicmanagement.security.SecurityContextHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -27,10 +29,13 @@ public class PatientService {
 
     private final PatientRepository patientRepository;
     private final PatientUserLinkRepository patientUserLinkRepository;
+    private final CodeSequenceService codeSequenceService;
 
-    public PatientService(PatientRepository patientRepository, PatientUserLinkRepository patientUserLinkRepository) {
+    public PatientService(PatientRepository patientRepository, PatientUserLinkRepository patientUserLinkRepository,
+                          CodeSequenceService codeSequenceService) {
         this.patientRepository = patientRepository;
         this.patientUserLinkRepository = patientUserLinkRepository;
+        this.codeSequenceService = codeSequenceService;
     }
 
     /**
@@ -57,14 +62,9 @@ public class PatientService {
             });
         }
 
-        // Sinh mã bệnh nhân duy nhất BN-YYYY-XXXX
+        // Sinh mã bệnh nhân duy nhất BN-YYYY-XXXX (bộ đếm nguyên tử: hai quầy tạo hồ sơ cùng lúc không trùng mã)
         String year = String.valueOf(LocalDate.now().getYear());
-        long count = patientRepository.count() + 1;
-        String patientCode = String.format("BN-%s-%04d", year, count);
-        while (patientRepository.existsByPatientCode(patientCode)) {
-            count++;
-            patientCode = String.format("BN-%s-%04d", year, count);
-        }
+        String patientCode = codeSequenceService.nextCode("BN-" + year + "-", 4, patientRepository::existsByPatientCode);
 
         Patient patient = new Patient();
         patient.setPatientCode(patientCode);
@@ -148,6 +148,16 @@ public class PatientService {
 
     @Transactional(readOnly = true)
     public PatientResponse getPatientById(String id) {
+        // Data Ownership: tài khoản bệnh nhân (không kiêm nhân viên) chỉ được xem hồ sơ của chính mình
+        if (SecurityContextHelper.hasRole("ROLE_PATIENT") && !SecurityContextHelper.hasRole("ROLE_DOCTOR")) {
+            String currentUserId = SecurityContextHelper.getCurrentUserId().orElse(null);
+            boolean own = currentUserId != null && patientUserLinkRepository.findByUserId(currentUserId)
+                    .map(link -> id.equals(link.getPatientId()))
+                    .orElse(false);
+            if (!own) {
+                throw new BusinessException(ErrorCode.DATA_OWNERSHIP_VIOLATION, "Bệnh nhân chỉ được xem hồ sơ của chính mình");
+            }
+        }
         Patient patient = patientRepository.findByIdAndDeletedAtIsNull(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
         return PatientResponse.fromEntity(patient);

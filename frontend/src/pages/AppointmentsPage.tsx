@@ -27,6 +27,12 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 
+const SHIFT_LABELS: Record<string, string> = {
+  MORNING: 'Ca sáng',
+  AFTERNOON: 'Ca chiều',
+  EVENING: 'Ca tối',
+};
+
 export const AppointmentsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -440,7 +446,7 @@ export const AppointmentsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 font-mono whitespace-nowrap">
                           <div className="font-semibold text-slate-900">{apt.appointmentDate}</div>
-                          <div className="text-[11px] text-slate-500">{apt.appointmentTime} ({apt.shift})</div>
+                          <div className="text-[11px] text-slate-500">{apt.appointmentTime?.slice(0, 5)} ({SHIFT_LABELS[apt.shift] ?? apt.shift})</div>
                         </td>
                         <td className="py-3 px-4 text-slate-500 truncate max-w-[180px]" title={apt.reason}>
                           {apt.reason || 'Khám thông thường'}

@@ -54,6 +54,7 @@ class ReceptionFlowTest {
     @Mock PatientRepository patientRepository;
     @Mock SpecialtyRepository specialtyRepository;
     @Mock AuditTrailService auditTrailService;
+    @Mock com.clinicmanagement.common.sequence.CodeSequenceService codeSequenceService;
 
     ReceptionQueueService queueService;
     AppointmentService appointmentService;
@@ -62,10 +63,11 @@ class ReceptionFlowTest {
 
     @BeforeEach
     void setUp() {
+        when(codeSequenceService.nextCode(anyString(), anyInt(), any())).thenAnswer(inv -> inv.getArgument(0) + "001");
         queueService = new ReceptionQueueService(queueRepository, appointmentRepository, roomRepository,
                 staffProfileRepository, patientRepository, specialtyRepository);
         appointmentService = new AppointmentService(appointmentRepository, patientRepository, staffProfileRepository,
-                specialtyRepository, roomRepository, queueService, auditTrailService);
+                specialtyRepository, roomRepository, queueService, auditTrailService, codeSequenceService);
         appointmentService.setClock(FIXED_CLOCK);
 
         roomNoi = new Room();

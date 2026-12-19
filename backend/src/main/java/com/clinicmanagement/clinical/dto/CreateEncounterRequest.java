@@ -1,6 +1,11 @@
 package com.clinicmanagement.clinical.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -29,11 +34,22 @@ public class CreateEncounterRequest {
     private String treatmentPlan;
 
     // Vital signs
+    @DecimalMin(value = "30.0", message = "Nhiệt độ phải từ 30 đến 45 °C")
+    @DecimalMax(value = "45.0", message = "Nhiệt độ phải từ 30 đến 45 °C")
     private BigDecimal temperature;
+    @Pattern(regexp = "^$|^\\d{2,3}/\\d{2,3}$", message = "Huyết áp phải có dạng tâm thu/tâm trương, VD: 120/80")
     private String bloodPressure;
+    @Min(value = 20, message = "Mạch phải từ 20 đến 250 lần/phút")
+    @Max(value = 250, message = "Mạch phải từ 20 đến 250 lần/phút")
     private Integer heartRate;
+    @Min(value = 5, message = "Nhịp thở phải từ 5 đến 80 lần/phút")
+    @Max(value = 80, message = "Nhịp thở phải từ 5 đến 80 lần/phút")
     private Integer respiratoryRate;
+    @DecimalMin(value = "0.3", message = "Cân nặng phải từ 0,3 đến 300 kg")
+    @DecimalMax(value = "300", message = "Cân nặng phải từ 0,3 đến 300 kg")
     private BigDecimal weight;
+    @DecimalMin(value = "20", message = "Chiều cao phải từ 20 đến 250 cm")
+    @DecimalMax(value = "250", message = "Chiều cao phải từ 20 đến 250 cm")
     private BigDecimal height;
 
     public CreateEncounterRequest() {

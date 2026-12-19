@@ -22,6 +22,7 @@ import com.clinicmanagement.clinical.repository.EncounterRepository;
 import com.clinicmanagement.clinical.repository.ServiceOrderRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.repository.PatientRepository;
 import com.clinicmanagement.staff.entity.StaffProfile;
@@ -48,6 +49,7 @@ public class ClinicalServiceOrderService {
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
     private final AuditLogRepository auditLogRepository;
+    private final CodeSequenceService codeSequenceService;
     private ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -64,8 +66,10 @@ public class ClinicalServiceOrderService {
             ServicePriceRepository servicePriceRepository,
             InvoiceRepository invoiceRepository,
             InvoiceItemRepository invoiceItemRepository,
-            AuditLogRepository auditLogRepository
+            AuditLogRepository auditLogRepository,
+            CodeSequenceService codeSequenceService
     ) {
+        this.codeSequenceService = codeSequenceService;
         this.serviceOrderRepository = serviceOrderRepository;
         this.encounterRepository = encounterRepository;
         this.patientRepository = patientRepository;
@@ -268,8 +272,7 @@ public class ClinicalServiceOrderService {
 
     private String generateOrderCode() {
         String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long count = serviceOrderRepository.count() + 1;
-        return String.format("CD-%s-%03d", dateStr, count);
+        return codeSequenceService.nextCode("CD-" + dateStr + "-", 3, serviceOrderRepository::existsByOrderCode);
     }
 
     private void recordAudit(String userId, String username, String action, String entityName, String entityId, String detail) {

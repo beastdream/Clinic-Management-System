@@ -85,6 +85,9 @@ class InvoiceServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Bản đọc có khóa trả cùng dữ liệu với bản đọc thường mà từng test đã stub
+        when(invoiceRepository.findActiveByEncounterIdForUpdate(anyString()))
+                .thenAnswer(inv -> invoiceRepository.findActiveByEncounterId(inv.getArgument(0)));
         invoiceService = new InvoiceService(invoiceRepository, invoiceItemRepository, paymentRepository,
                 patientRepository, serviceItemRepository, servicePriceRepository, staffProfileRepository,
                 patientUserLinkRepository, auditLogRepository, appointmentRepository, encounterRepository,

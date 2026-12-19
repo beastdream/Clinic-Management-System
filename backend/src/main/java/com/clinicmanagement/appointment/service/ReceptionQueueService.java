@@ -96,6 +96,16 @@ public class ReceptionQueueService {
     }
 
     /**
+     * Khóa dòng phòng sẽ cấp số TRƯỚC khi ghi lịch hẹn. Nếu ghi lịch hẹn trước, khóa ngoại room_id khiến InnoDB đặt
+     * khóa chia sẻ lên dòng phòng; hai quầy cùng giữ khóa chia sẻ rồi cùng xin FOR UPDATE -> deadlock (lỗi 1213).
+     * Gọi trong transaction check-in / tiếp nhận vãng lai, trước mọi lệnh ghi.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockRoomBeforeWrite(Appointment apt) {
+        queueRepository.lockRoomForQueue(resolveRoom(apt).getId());
+    }
+
+    /**
      * Chọn phòng để cấp số: phòng ghi trên lịch hẹn → phòng của bác sĩ → phòng khám (EXAM) đang hoạt động của chuyên khoa.
      */
     Room resolveRoom(Appointment apt) {

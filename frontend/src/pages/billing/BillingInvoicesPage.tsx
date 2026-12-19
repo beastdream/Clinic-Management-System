@@ -329,7 +329,7 @@ export const BillingInvoicesPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <CreditCard className="h-7 w-7 text-teal-600" />
-            Thu ngân & Viện phí (Billing & Invoices)
+            Thu ngân & Viện phí
           </h1>
           <p className="text-sm text-slate-500">
             Quản lý hóa đơn khám bệnh, tính tổng chi phí theo bảng giá y tế, ghi nhận thanh toán tiền mặt và chuyển khoản
@@ -380,7 +380,7 @@ export const BillingInvoicesPage: React.FC = () => {
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-teal-800 uppercase tracking-wider">
-                Doanh thu thực thu (PAID)
+                Doanh thu thực thu
               </p>
               <h3 className="text-xl font-bold text-teal-900 mt-1">
                 {formatVND(summary?.totalPaidRevenue)}
@@ -400,7 +400,7 @@ export const BillingInvoicesPage: React.FC = () => {
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-amber-800 uppercase tracking-wider">
-                Chờ thanh toán (UNPAID)
+                Chờ thanh toán
               </p>
               <h3 className="text-xl font-bold text-amber-900 mt-1">
                 {formatVND(summary?.totalUnpaidAmount)}

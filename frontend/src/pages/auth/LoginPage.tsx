@@ -19,7 +19,12 @@ export const LoginPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
 
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/';
+  const searchParams = new URLSearchParams(location.search);
+  const sessionExpired = searchParams.get('expired') === '1';
+  // Chỉ nhận đường dẫn nội bộ (bắt đầu bằng "/" nhưng không phải "//") để tránh open redirect
+  const redirectParam = searchParams.get('redirect');
+  const safeRedirect = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : null;
+  const redirectTo = (location.state as { from?: string } | null)?.from || safeRedirect || '/';
 
   const {
     register,
@@ -56,6 +61,12 @@ export const LoginPage: React.FC = () => {
           googleMutation.mutate(credential);
         }}
       />
+
+      {sessionExpired && !loginMutation.isError && (
+        <Alert variant="warning" className="mt-6">
+          Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.
+        </Alert>
+      )}
 
       {googleMutation.isError && (
         <Alert variant="destructive" className="mt-6">
