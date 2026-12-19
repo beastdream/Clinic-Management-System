@@ -118,7 +118,7 @@
 | 7.5 | Xem Đơn thuốc điện tử & Hướng dẫn sử dụng thuốc (`/portal/prescriptions`) | PATIENT | `COMPLETE` |
 | 7.6 | Tra cứu Hóa đơn Viện phí & Xem Biên lai điện tử (`/portal/invoices`) | PATIENT | `COMPLETE` |
 | 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám (phía bệnh nhân: xác nhận đặt lịch, nhắc lịch tự động trước 24 giờ mỗi 15 phút, thông báo hủy lịch, email khi có SMTP; chưa có màn hình cho Tiếp tân và SMS) | PATIENT, RECEPTIONIST | `IN PROGRESS` |
-| 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) — `/api/v1/portal/**` đã hoàn tất (patientId lấy từ token); còn thiếu kiểm tra ở `PatientService.getPatientById` và `InvoiceService.searchInvoices` (phân hệ Patient/Billing) | PATIENT | `IN PROGRESS` |
+| 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) — `/api/v1/portal/**` đã hoàn tất (patientId lấy từ token); `PatientService.getPatientById` đã bổ sung kiểm tra (sửa lỗi IDOR BUG-02, vòng kiểm thử 1); `GET /billing/invoices` đã xác nhận chỉ trả hóa đơn của chính bệnh nhân (TC-78) | PATIENT | `COMPLETE` |
 
 ---
 
@@ -126,9 +126,9 @@
 
 | STT | Hạng mục / Tính năng | Vai trò liên quan | Trạng thái |
 | :---: | :--- | :--- | :---: |
-| 8.1 | Kiểm thử Tích hợp Chu trình Thăm khám Toàn vẹn (End-to-End) | QA, Developer | `NOT STARTED` |
-| 8.2 | Kiểm thử Tải Đồng thời Xuất kho Dược (Concurrency & Lock Test) | QA, Developer | `NOT STARTED` |
-| 8.3 | Kiểm thử Xâm nhập & Bảo mật (Pen-testing, SQLi, XSS, IDOR) | QA, Security | `NOT STARTED` |
+| 8.1 | Kiểm thử Tích hợp Chu trình Thăm khám Toàn vẹn (End-to-End): vòng 1 — 81 ca kiểm thử API (`scripts/e2e/system-test.mjs`), báo cáo `reports/TEST_REPORT_ROUND1.md` | QA, Developer | `COMPLETE` |
+| 8.2 | Kiểm thử Tải Đồng thời (check-in, tạo hồ sơ, lập hóa đơn, thanh toán, cấp phát cùng lúc); sửa deadlock cấp STT và sinh mã trùng (Flyway `V15`) | QA, Developer | `COMPLETE` |
+| 8.3 | Kiểm thử Xâm nhập & Bảo mật: đã kiểm 401/403, RBAC 6 vai trò, IDOR cổng bệnh nhân (sửa BUG-01, BUG-02); chưa kiểm SQLi, XSS | QA, Security | `IN PROGRESS` |
 | 8.4 | Tối ưu hóa Chỉ mục MySQL 8.4 LTS & Truy vấn chậm | Database Admin | `NOT STARTED` |
 | 8.5 | Đóng gói Ứng dụng Backend Spring Boot thành JAR thực thi | DevOps | `NOT STARTED` |
 | 8.6 | Build Ứng dụng Frontend React Vite thành Production Assets | Frontend Lead | `NOT STARTED` |

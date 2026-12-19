@@ -23,6 +23,9 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
@@ -77,7 +80,8 @@ public class SecurityConfig {
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
-                                "/actuator/health"
+                                "/actuator/health",
+                                "/error"
                         ).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
@@ -91,6 +95,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/**").authenticated()
                         .anyRequest().authenticated()
                 )
+                // Thiếu token / token hết hạn / sai chữ ký -> 401 (không phải 403) để frontend xóa phiên và đưa về trang đăng nhập
+                .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"code\":\"ERR_UNAUTHORIZED\","
+                            + "\"message\":\"Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.\","
+                            + "\"timestamp\":\"" + Instant.now() + "\"}");
+                })
+                // Đã đăng nhập nhưng sai vai trò (bị chặn ở tầng URL) -> trả 403 JSON trực tiếp, không forward sang /error
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"code\":\"ERR_FORBIDDEN\","
+                            + "\"message\":\"Bạn không có quyền thực hiện thao tác này\","
+                            + "\"timestamp\":\"" + Instant.now() + "\"}");
+                }))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

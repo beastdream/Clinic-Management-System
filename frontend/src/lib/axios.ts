@@ -30,10 +30,15 @@ apiClient.interceptors.response.use(
     if (error.response) {
       // Server responded with error status
       const { status, data } = error.response;
-      if (status === 401) {
-        // Clear token if unauthorized
+      const isAuthCall = (error.config?.url ?? '').includes('/auth/');
+      if (status === 401 && !isAuthCall) {
+        // Phiên hết hạn / token không hợp lệ: xóa phiên và đưa về trang đăng nhập
         localStorage.removeItem('access_token');
         localStorage.removeItem('user_info');
+        if (!window.location.pathname.startsWith('/login')) {
+          const next = encodeURIComponent(window.location.pathname + window.location.search);
+          window.location.assign(`/login?expired=1&redirect=${next}`);
+        }
       }
       return Promise.reject(data || new Error(`Lỗi máy chủ (${status})`));
     } else if (error.request) {

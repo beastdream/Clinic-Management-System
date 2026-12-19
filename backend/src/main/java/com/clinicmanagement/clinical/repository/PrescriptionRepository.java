@@ -19,5 +19,7 @@ public interface PrescriptionRepository extends JpaRepository<Prescription, Stri
     List<Prescription> findByDoctorIdAndDeletedAtIsNullOrderByCreatedAtDesc(String doctorId);
 
     long count();
+
+    boolean existsByPrescriptionCode(String prescriptionCode);
 }
 

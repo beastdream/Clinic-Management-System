@@ -56,4 +56,15 @@ public interface AppointmentRepository extends JpaRepository<Appointment, String
     List<Object[]> countAppointmentsByDate();
 
     List<Appointment> findTop5ByOrderByCreatedAtDesc();
+
+    /**
+     * Khóa dòng lịch hẹn (SELECT ... FOR UPDATE). Gọi ĐẦU TIÊN trong transaction check-in để hai quầy
+     * bấm cùng lúc chạy tuần tự và lần đọc sau thấy dữ liệu quầy kia vừa ghi.
+     */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT id FROM appointments WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> lockAppointment(@org.springframework.data.repository.query.Param("id") String id);
+
+    /** Khóa dòng bệnh nhân khi tiếp nhận vãng lai: chống tạo 2 lượt chờ cho cùng bệnh nhân khi bấm đồng thời. */
+    @org.springframework.data.jpa.repository.Query(value = "SELECT id FROM patients WHERE id = :patientId FOR UPDATE", nativeQuery = true)
+    Optional<String> lockPatientForReception(@org.springframework.data.repository.query.Param("patientId") String patientId);
 }

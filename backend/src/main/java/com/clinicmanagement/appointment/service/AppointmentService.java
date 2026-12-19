@@ -13,6 +13,7 @@ import com.clinicmanagement.clinic.repository.RoomRepository;
 import com.clinicmanagement.clinic.repository.SpecialtyRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.repository.PatientRepository;
 import com.clinicmanagement.staff.entity.StaffProfile;
@@ -44,6 +45,7 @@ public class AppointmentService {
     private final RoomRepository roomRepository;
     private final ReceptionQueueService queueService;
     private final AuditTrailService auditTrailService;
+    private final CodeSequenceService codeSequenceService;
 
     /** Múi giờ nghiệp vụ của phòng khám (dùng để xác định "hôm nay" khi tiếp đón). */
     static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -55,7 +57,9 @@ public class AppointmentService {
                               SpecialtyRepository specialtyRepository,
                               RoomRepository roomRepository,
                               ReceptionQueueService queueService,
-                              AuditTrailService auditTrailService) {
+                              AuditTrailService auditTrailService,
+                              CodeSequenceService codeSequenceService) {
+        this.codeSequenceService = codeSequenceService;
         this.appointmentRepository = appointmentRepository;
         this.patientRepository = patientRepository;
         this.staffProfileRepository = staffProfileRepository;
@@ -144,6 +148,7 @@ public class AppointmentService {
      */
     @Transactional
     public AppointmentResponse checkInAppointment(String id, String priority) {
+        appointmentRepository.lockAppointment(id);
         Appointment apt = appointmentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPOINTMENT_NOT_FOUND));
 
@@ -160,6 +165,7 @@ public class AppointmentService {
         }
 
         boolean alreadyCheckedIn = "CHECKED_IN".equals(apt.getStatus());
+        queueService.lockRoomBeforeWrite(apt); // khóa phòng trước khi ghi để tránh deadlock khóa ngoại
         apt.setStatus("CHECKED_IN");
         Appointment saved = appointmentRepository.save(apt);
         PatientQueue queue = queueService.assignQueueNumber(saved, priority);
@@ -182,6 +188,7 @@ public class AppointmentService {
      */
     @Transactional
     public AppointmentResponse receiveWalkIn(ReceptionDtos.WalkInRequest request) {
+        appointmentRepository.lockPatientForReception(request.patientId());
         Patient patient = patientRepository.findByIdAndDeletedAtIsNull(request.patientId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PATIENT_NOT_FOUND));
         Specialty specialty = specialtyRepository.findById(request.specialtyId())
@@ -217,6 +224,7 @@ public class AppointmentService {
         apt.setAppointmentType("WALK_IN");
         apt.setStatus("CHECKED_IN");
 
+        queueService.lockRoomBeforeWrite(apt); // khóa phòng trước khi INSERT lịch hẹn để tránh deadlock khóa ngoại
         Appointment saved = appointmentRepository.save(apt);
         PatientQueue queue = queueService.assignQueueNumber(saved, request.priority());
 
@@ -348,15 +356,9 @@ public class AppointmentService {
         return resp;
     }
 
-    /** Sinh mã lịch hẹn duy nhất LH-YYYYMMDD-XXX. */
+    /** Sinh mã lịch hẹn duy nhất LH-YYYYMMDD-XXX (bộ đếm theo ngày, an toàn khi tiếp đón đồng thời). */
     private String generateAppointmentCode(LocalDate date) {
-        String dateStr = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        long count = appointmentRepository.count() + 1;
-        String appointmentCode = String.format("LH-%s-%03d", dateStr, count);
-        while (appointmentRepository.existsByAppointmentCode(appointmentCode)) {
-            count++;
-            appointmentCode = String.format("LH-%s-%03d", dateStr, count);
-        }
-        return appointmentCode;
+        String prefix = "LH-" + date.format(DateTimeFormatter.ofPattern("yyyyMMdd")) + "-";
+        return codeSequenceService.nextCode(prefix, 3, appointmentRepository::existsByAppointmentCode);
     }
 }

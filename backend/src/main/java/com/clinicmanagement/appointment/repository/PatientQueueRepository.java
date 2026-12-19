@@ -30,6 +30,11 @@ public interface PatientQueueRepository extends JpaRepository<PatientQueue, Stri
     @Query(value = "SELECT id FROM rooms WHERE id = :roomId FOR UPDATE", nativeQuery = true)
     Optional<String> lockRoomForQueue(@Param("roomId") String roomId);
 
-    @Query("SELECT COALESCE(MAX(q.queueNumber), 0) FROM PatientQueue q WHERE q.roomId = :roomId AND q.queueDate = :queueDate")
+    /**
+     * Đọc có khóa (locking read) để luôn thấy bản ghi mới nhất đã commit. Đọc thường dưới REPEATABLE READ
+     * dùng snapshot đầu transaction nên có thể bỏ sót STT vừa cấp bởi quầy khác -> cấp trùng số.
+     */
+    @Query(value = "SELECT COALESCE(MAX(queue_number), 0) FROM patient_queues WHERE room_id = :roomId AND queue_date = :queueDate FOR UPDATE",
+            nativeQuery = true)
     int findMaxQueueNumber(@Param("roomId") String roomId, @Param("queueDate") LocalDate queueDate);
 }

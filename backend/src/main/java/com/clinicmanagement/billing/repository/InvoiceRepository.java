@@ -36,6 +36,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, String> {
     @Query("SELECT i FROM Invoice i WHERE i.encounterId = :encounterId AND i.deletedAt IS NULL AND i.status <> 'CANCELLED' ORDER BY i.createdAt ASC")
     List<Invoice> findActiveByEncounterId(@Param("encounterId") String encounterId);
 
+    /**
+     * Như {@link #findActiveByEncounterId} nhưng đọc có khóa (FOR UPDATE): luôn thấy hóa đơn mới nhất đã commit.
+     * Đọc thường dưới REPEATABLE READ dùng snapshot cũ nên thu ngân thứ hai không thấy hóa đơn vừa lập -> lập trùng.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM Invoice i WHERE i.encounterId = :encounterId AND i.deletedAt IS NULL AND i.status <> 'CANCELLED' ORDER BY i.createdAt ASC")
+    List<Invoice> findActiveByEncounterIdForUpdate(@Param("encounterId") String encounterId);
+
     List<Invoice> findByEncounterIdInAndDeletedAtIsNull(Collection<String> encounterIds);
 
     /**

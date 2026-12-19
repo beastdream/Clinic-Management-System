@@ -43,6 +43,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ClinicalDoctorPillarsTest {
 
+    @Mock com.clinicmanagement.common.sequence.CodeSequenceService codeSequenceService;
+
     @Mock PrescriptionRepository prescriptionRepository;
     @Mock PrescriptionItemRepository prescriptionItemRepository;
     @Mock ServiceOrderRepository serviceOrderRepository;
@@ -68,7 +70,8 @@ class ClinicalDoctorPillarsTest {
                 patientRepository,
                 staffProfileRepository,
                 medicineRepository,
-                auditLogRepository
+                auditLogRepository,
+                codeSequenceService
         );
         serviceOrderService = new ClinicalServiceOrderService(
                 serviceOrderRepository,
@@ -79,7 +82,8 @@ class ClinicalDoctorPillarsTest {
                 servicePriceRepository,
                 invoiceRepository,
                 invoiceItemRepository,
-                auditLogRepository
+                auditLogRepository,
+                codeSequenceService
         );
     }
 
