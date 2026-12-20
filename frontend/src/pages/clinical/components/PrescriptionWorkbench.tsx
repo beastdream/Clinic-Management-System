@@ -13,6 +13,7 @@ import {
   FileText
 } from 'lucide-react';
 import { clinicalService, AvailableMedicine } from '@/services/clinicalService';
+import { getApiErrorMessage } from '@/services/authService';
 import { Prescription, PrescriptionItem, CreatePrescriptionPayload, AllergyAlert } from '@/types/clinical';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -123,8 +124,8 @@ export const PrescriptionWorkbench: React.FC<PrescriptionWorkbenchProps> = ({
       queryClient.invalidateQueries({ queryKey: ['clinical', 'prescriptions', encounterId] });
       showNotification('success', `Đã lưu đơn thuốc ${res.data.prescriptionCode} thành công!`);
     },
-    onError: (err: any) => {
-      showNotification('error', err?.response?.data?.message || 'Không thể lưu đơn thuốc.');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Không thể lưu đơn thuốc.'));
     },
   });
 

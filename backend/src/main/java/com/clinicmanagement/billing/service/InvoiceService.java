@@ -28,6 +28,7 @@ import com.clinicmanagement.clinical.repository.EncounterRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientRepository;
@@ -63,6 +64,7 @@ public class InvoiceService {
     private final ServiceOrderRepository serviceOrderRepository;
     private final AuditTrailService auditTrailService;
     private final ApplicationEventPublisher eventPublisher;
+    private final CodeSequenceService codeSequenceService;
 
     public InvoiceService(
             InvoiceRepository invoiceRepository,
@@ -78,11 +80,13 @@ public class InvoiceService {
             EncounterRepository encounterRepository,
             ServiceOrderRepository serviceOrderRepository,
             AuditTrailService auditTrailService,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            CodeSequenceService codeSequenceService
     ) {
         this.serviceOrderRepository = serviceOrderRepository;
         this.auditTrailService = auditTrailService;
         this.eventPublisher = eventPublisher;
+        this.codeSequenceService = codeSequenceService;
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
         this.paymentRepository = paymentRepository;
@@ -746,20 +750,16 @@ public class InvoiceService {
         return item;
     }
 
+    private static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private String generateInvoiceCode() {
-        String datePrefix = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-        String code;
-        do {
-            code = "HD-" + datePrefix + "-" + String.format("%04d", RANDOM.nextInt(10000));
-        } while (invoiceRepository.existsByInvoiceCode(code));
-        return code;
+        String prefix = "HD-" + LocalDate.now(CLINIC_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
+        return codeSequenceService.nextCode(prefix, 3, invoiceRepository::existsByInvoiceCode);
     }
 
     private String generatePaymentCode() {
-        String datePrefix = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String datePrefix = LocalDate.now(CLINIC_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
         return "TT-" + datePrefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
-
-    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 }
 

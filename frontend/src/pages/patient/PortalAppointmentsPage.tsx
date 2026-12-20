@@ -153,8 +153,27 @@ export const PortalAppointmentsPage: React.FC = () => {
   );
 };
 
+function nextWorkingBookingDate(todayIsoStr: string): string {
+  const minToday = new Date(Date.now() + 3600 * 1000);
+  const hasSlotToday = BOOKING_SLOTS.some((s) => new Date(`${todayIsoStr}T${s}`) > minToday);
+  const base = new Date(`${todayIsoStr}T12:00:00+07:00`);
+  if (!hasSlotToday) {
+    base.setDate(base.getDate() + 1);
+  }
+  while (base.getDay() === 0) {
+    base.setDate(base.getDate() + 1);
+  }
+  return base.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+
+function isSundayIso(dateStr: string): boolean {
+  if (!dateStr) return false;
+  return new Date(`${dateStr}T12:00:00+07:00`).getDay() === 0;
+}
+
 function BookAppointmentModal({ onClose, onBooked }: { onClose: () => void; onBooked: (message: string) => void }) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  const defaultBookingDate = nextWorkingBookingDate(today);
   const maxDate = new Date(Date.now() + 60 * 24 * 3600 * 1000).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 
   const {
@@ -165,7 +184,7 @@ function BookAppointmentModal({ onClose, onBooked }: { onClose: () => void; onBo
     formState: { errors },
   } = useForm<BookAppointmentValues>({
     resolver: zodResolver(bookAppointmentSchema),
-    defaultValues: { specialtyId: '', doctorId: '', appointmentDate: '', appointmentTime: '', reason: '' },
+    defaultValues: { specialtyId: '', doctorId: '', appointmentDate: defaultBookingDate, appointmentTime: '', reason: '' },
   });
   const specialtyId = useWatch({ control, name: 'specialtyId' });
   const appointmentDate = useWatch({ control, name: 'appointmentDate' });
@@ -178,9 +197,12 @@ function BookAppointmentModal({ onClose, onBooked }: { onClose: () => void; onBo
     enabled: !!specialtyId,
   });
 
-  // Khung giờ hôm nay phải sau thời điểm hiện tại ít nhất 1 giờ
+  // Khung giờ hôm nay phải sau thời điểm hiện tại ít nhất 1 giờ; phòng khám nghỉ Chủ nhật
+  const selectedSunday = isSundayIso(appointmentDate);
   const minToday = new Date(Date.now() + 3600 * 1000);
-  const slots = BOOKING_SLOTS.filter((s) => appointmentDate !== today || new Date(`${today}T${s}`) > minToday);
+  const slots = selectedSunday
+    ? []
+    : BOOKING_SLOTS.filter((s) => appointmentDate !== today || new Date(`${today}T${s}`) > minToday);
 
   const mutation = useMutation({
     mutationFn: (v: BookAppointmentValues) =>
@@ -256,6 +278,10 @@ function BookAppointmentModal({ onClose, onBooked }: { onClose: () => void; onBo
         <FormField label="4. Giờ khám" htmlFor="appointmentTime" required error={errors.appointmentTime?.message}>
           {!appointmentDate ? (
             <p className="text-xs text-slate-500">Chọn ngày khám trước.</p>
+          ) : selectedSunday ? (
+            <p className="text-xs text-amber-700">
+              Phòng khám nghỉ Chủ nhật. Vui lòng chọn ngày từ Thứ Hai đến Thứ Bảy.
+            </p>
           ) : slots.length === 0 ? (
             <p className="text-xs text-amber-700">Đã hết khung giờ trong ngày, vui lòng chọn ngày khác.</p>
           ) : (

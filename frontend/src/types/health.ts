@@ -18,4 +18,6 @@ export interface HealthCheckData {
   timestampVietnam: string;
   timezone: string;
   database: DatabaseHealthInfo;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string;
 }

@@ -1,5 +1,6 @@
 package com.clinicmanagement.common.controller;
 
+import com.clinicmanagement.admin.service.SystemSettingService;
 import com.clinicmanagement.common.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,12 +31,14 @@ public class HealthController {
     private static final Logger log = LoggerFactory.getLogger(HealthController.class);
 
     private final DataSource dataSource;
+    private final SystemSettingService systemSettingService;
 
     @Value("${spring.profiles.active:dev}")
     private String activeProfile;
 
-    public HealthController(DataSource dataSource) {
+    public HealthController(DataSource dataSource, SystemSettingService systemSettingService) {
         this.dataSource = dataSource;
+        this.systemSettingService = systemSettingService;
     }
 
     @GetMapping
@@ -76,6 +79,21 @@ public class HealthController {
             healthInfo.put("status", "DEGRADED");
         }
         healthInfo.put("database", dbInfo);
+
+        boolean maintenanceMode = false;
+        String maintenanceMessage = null;
+        try {
+            maintenanceMode = systemSettingService.isMaintenanceMode();
+            if (maintenanceMode) {
+                maintenanceMessage = systemSettingService.getMaintenanceMessage();
+            }
+        } catch (Exception ex) {
+            log.warn("Không thể đọc trạng thái bảo trì hệ thống: {}", ex.getMessage());
+        }
+        healthInfo.put("maintenanceMode", maintenanceMode);
+        if (maintenanceMessage != null) {
+            healthInfo.put("maintenanceMessage", maintenanceMessage);
+        }
 
         return ResponseEntity.ok(ApiResponse.success("Hệ thống hoạt động bình thường", healthInfo));
     }

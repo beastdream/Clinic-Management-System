@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Activity, 
   HeartPulse, 
   Menu, 
   User, 
   KeyRound, 
-  LogOut
+  LogOut,
+  Wrench,
+  WifiOff
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { authService } from '@/services/authService';
+import { healthService } from '@/services/healthService';
 
 interface HeaderProps {
   onToggleMobileMenu?: () => void;
@@ -26,6 +29,17 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+
+  const healthQuery = useQuery({
+    queryKey: ['system', 'health'],
+    queryFn: healthService.checkHealth,
+    refetchInterval: 30000,
+    staleTime: 20000,
+    retry: 1,
+  });
+  const health = healthQuery.data?.data;
+  const isMaintenance = Boolean(health?.maintenanceMode);
+  const isBackendDown = healthQuery.isError || (health != null && health.status !== 'UP');
 
   const reloadUser = () => {
     const user = authService.getCurrentUser();
@@ -73,11 +87,23 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
       </div>
 
       <div className="flex items-center gap-2.5">
-        {/* System status pill */}
-        <Badge variant="success" className="gap-1.5 py-1 px-2.5 hidden md:inline-flex">
-          <Activity className="h-3.5 w-3.5 animate-pulse text-teal-600" />
-          <span>Hệ Thống Hoạt Động</span>
-        </Badge>
+        {/* Live system status pill from /api/v1/health */}
+        {isBackendDown ? (
+          <Badge variant="destructive" className="gap-1.5 py-1 px-2.5 hidden md:inline-flex" title="Không thể kết nối máy chủ backend">
+            <WifiOff className="h-3.5 w-3.5" />
+            <span>Mất Kết Nối</span>
+          </Badge>
+        ) : isMaintenance ? (
+          <Badge variant="warning" className="gap-1.5 py-1 px-2.5 hidden md:inline-flex" title={health?.maintenanceMessage || 'Hệ thống đang bảo trì'}>
+            <Wrench className="h-3.5 w-3.5" />
+            <span>Đang Bảo Trì</span>
+          </Badge>
+        ) : (
+          <Badge variant="success" className="gap-1.5 py-1 px-2.5 hidden md:inline-flex">
+            <Activity className="h-3.5 w-3.5 animate-pulse text-teal-600" />
+            <span>Hệ Thống Hoạt Động</span>
+          </Badge>
+        )}
 
         {/* User profile dropdown / info */}
         {currentUser ? (
