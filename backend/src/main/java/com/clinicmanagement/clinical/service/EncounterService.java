@@ -13,6 +13,7 @@ import com.clinicmanagement.clinical.entity.Encounter;
 import com.clinicmanagement.clinical.repository.EncounterRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.common.response.PageResponse;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.entity.PatientUserLink;
@@ -43,6 +44,12 @@ public class EncounterService {
     private final RoomRepository roomRepository;
     private final SpecialtyRepository specialtyRepository;
     private final AuditLogRepository auditLogRepository;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     public EncounterService(
             EncounterRepository encounterRepository,
@@ -342,6 +349,33 @@ public class EncounterService {
 
         recordAudit(currentUserId, "COMPLETE_ENCOUNTER", "encounters", completed.getId(),
                 "Hoàn tất lượt khám " + completed.getEncounterCode() + " với chẩn đoán: " + completed.getDiagnosis());
+
+        if (userNotificationService != null) {
+            String patName = patientRepository.findByIdAndDeletedAtIsNull(completed.getPatientId())
+                    .map(Patient::getFullName)
+                    .orElse("Bệnh nhân");
+            userNotificationService.notifyRole(
+                    "ROLE_CASHIER",
+                    "ENCOUNTER_COMPLETED_FOR_BILLING",
+                    UserNotificationService.SEVERITY_INFO,
+                    "Lượt khám hoàn tất — chờ thu viện phí",
+                    doctorProfile.getFullName() + " vừa hoàn tất lượt khám " + completed.getEncounterCode()
+                            + " cho bệnh nhân " + patName + ". Vui lòng lập hóa đơn và thu viện phí.",
+                    "/billing",
+                    completed.getId()
+            );
+            patientUserLinkRepository.findByPatientId(completed.getPatientId()).ifPresent(link ->
+                    userNotificationService.notifyUser(
+                            link.getUserId(),
+                            "ENCOUNTER_COMPLETED",
+                            UserNotificationService.SEVERITY_SUCCESS,
+                            "Đã có kết quả khám bệnh",
+                            "Phiếu khám " + completed.getEncounterCode() + " bởi " + doctorProfile.getFullName()
+                                    + " đã hoàn tất. Bạn có thể xem chi tiết kết quả khám trong Cổng bệnh nhân.",
+                            "/portal/records",
+                            completed.getId()
+                    ));
+        }
 
         return mapToResponse(completed);
     }

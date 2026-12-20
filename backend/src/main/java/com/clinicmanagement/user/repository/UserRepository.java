@@ -32,5 +32,8 @@ public interface UserRepository extends JpaRepository<User, String> {
             "(:status IS NULL OR :status = '' OR u.status = :status) " +
             "ORDER BY u.createdAt DESC")
     List<User> searchUsers(@Param("search") String search, @Param("status") String status);
+
+    @Query("SELECT DISTINCT u.id FROM User u JOIN u.roles r WHERE r.code = :roleCode AND u.status = 'ACTIVE'")
+    List<String> findActiveUserIdsByRoleCode(@Param("roleCode") String roleCode);
 }
 

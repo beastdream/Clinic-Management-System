@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { authService } from '@/services/authService';
 import { healthService } from '@/services/healthService';
+import { NotificationBell } from '@/components/common/NotificationBell';
 
 interface HeaderProps {
   onToggleMobileMenu?: () => void;
@@ -104,6 +105,9 @@ export const Header: React.FC<HeaderProps> = ({ onToggleMobileMenu }) => {
             <span>Hệ Thống Hoạt Động</span>
           </Badge>
         )}
+
+        {/* Notification Bell for all authenticated users */}
+        {currentUser && <NotificationBell />}
 
         {/* User profile dropdown / info */}
         {currentUser ? (

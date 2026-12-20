@@ -7,6 +7,7 @@ import com.clinicmanagement.audit.entity.AuditLog;
 import com.clinicmanagement.audit.repository.AuditLogRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientRepository;
@@ -38,6 +39,12 @@ public class AdminUserService {
     private final AdminAuditHelper auditHelper;
     private final PasswordEncoder passwordEncoder;
     private final SystemSettingService systemSettingService;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     private static final Set<String> VALID_USER_STATUSES = Set.of("ACTIVE", "LOCKED", "SUSPENDED");
 
@@ -137,6 +144,17 @@ public class AdminUserService {
                 Map.of("status", "ACTIVE", "failedAttempts", 0));
 
         log.info("Quản trị viên [{}] đã mở khóa tài khoản [{}]", adminUsername, user.getUsername());
+        if (userNotificationService != null) {
+            userNotificationService.notifyUser(
+                    userId,
+                    "ACCOUNT_SECURITY_UPDATED",
+                    UserNotificationService.SEVERITY_SUCCESS,
+                    "Tài khoản đã được mở khóa",
+                    "Quản trị viên đã mở khóa tài khoản @" + user.getUsername() + ". Bạn có thể sử dụng bình thường.",
+                    "/",
+                    userId
+            );
+        }
         return mapToResponse(saved);
     }
 
@@ -198,6 +216,17 @@ public class AdminUserService {
                 null, Map.of("action", "PASSWORD_RESET_BY_ADMIN", "targetUsername", user.getUsername()));
 
         log.info("Quản trị viên [{}] đã đặt lại mật khẩu cho tài khoản [{}]", adminUsername, user.getUsername());
+        if (userNotificationService != null) {
+            userNotificationService.notifyUser(
+                    userId,
+                    "ACCOUNT_SECURITY_UPDATED",
+                    UserNotificationService.SEVERITY_WARNING,
+                    "Mật khẩu tài khoản vừa được đặt lại",
+                    "Quản trị viên đã đặt lại mật khẩu cho tài khoản @" + user.getUsername() + ". Nếu không phải bạn yêu cầu, hãy liên hệ quản trị hệ thống.",
+                    "/",
+                    userId
+            );
+        }
     }
 
     private AdminUserResponse mapToResponse(User user) {

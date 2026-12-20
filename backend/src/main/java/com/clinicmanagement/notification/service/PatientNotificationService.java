@@ -7,6 +7,7 @@ import com.clinicmanagement.notification.entity.PatientNotification;
 import com.clinicmanagement.notification.event.PatientNotificationEmailEvent;
 import com.clinicmanagement.notification.repository.AppointmentNoticeRepository;
 import com.clinicmanagement.notification.repository.PatientNotificationRepository;
+import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,17 @@ public class PatientNotificationService {
     private final AppointmentNoticeRepository noticeRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private UserNotificationService userNotificationService;
+    private PatientUserLinkRepository patientUserLinkRepository;
+
+    @Autowired(required = false)
+    public void setUserNotificationMirror(
+            UserNotificationService userNotificationService,
+            PatientUserLinkRepository patientUserLinkRepository
+    ) {
+        this.userNotificationService = userNotificationService;
+        this.patientUserLinkRepository = patientUserLinkRepository;
+    }
 
     @Autowired
     public PatientNotificationService(PatientNotificationRepository notificationRepository,
@@ -114,6 +126,22 @@ public class PatientNotificationService {
         notification.setEmailStatus(hasEmail ? PatientNotification.EMAIL_PENDING : PatientNotification.EMAIL_SKIPPED);
         // flush ngay để lỗi trùng (UNIQUE appointment_id + type) xảy ra tại đây
         PatientNotification saved = notificationRepository.saveAndFlush(notification);
+        if (userNotificationService != null && patientUserLinkRepository != null) {
+            patientUserLinkRepository.findByPatientId(n.patientId()).ifPresent(link -> {
+                String severity = PatientNotification.TYPE_CANCELLED.equals(type)
+                        ? UserNotificationService.SEVERITY_WARNING
+                        : UserNotificationService.SEVERITY_SUCCESS;
+                userNotificationService.notifyUser(
+                        link.getUserId(),
+                        "PORTAL_" + type,
+                        severity,
+                        title,
+                        message,
+                        "/portal/notifications",
+                        saved.getId()
+                );
+            });
+        }
         if (hasEmail) {
             eventPublisher.publishEvent(new PatientNotificationEmailEvent(saved.getId(), n.patientEmail().trim(),
                     n.patientName(), title, message));

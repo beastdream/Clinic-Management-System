@@ -12,6 +12,7 @@ import com.clinicmanagement.clinical.repository.PrescriptionRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.sequence.CodeSequenceService;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.inventory.entity.Medicine;
 import com.clinicmanagement.inventory.repository.MedicineRepository;
 import com.clinicmanagement.patient.entity.Patient;
@@ -57,6 +58,12 @@ public class ClinicalPrescriptionService {
     private final MedicineRepository medicineRepository;
     private final AuditLogRepository auditLogRepository;
     private final CodeSequenceService codeSequenceService;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     public ClinicalPrescriptionService(
             PrescriptionRepository prescriptionRepository,
@@ -146,6 +153,21 @@ public class ClinicalPrescriptionService {
         // Ghi nhận Audit Log
         recordAudit(currentUserId, currentUsername, "CREATE_PRESCRIPTION", "prescriptions", saved.getId(),
                 "Kê đơn thuốc " + saved.getPrescriptionCode() + " cho ca khám " + encounter.getEncounterCode());
+
+        if (userNotificationService != null) {
+            String patName = patient != null ? patient.getFullName() : "Bệnh nhân";
+            String docName = doctor != null ? doctor.getFullName() : "Bác sĩ";
+            userNotificationService.notifyRole(
+                    "ROLE_PHARMACIST",
+                    "PRESCRIPTION_CREATED",
+                    UserNotificationService.SEVERITY_INFO,
+                    "Đơn thuốc mới từ bác sĩ",
+                    docName + " vừa kê đơn " + saved.getPrescriptionCode()
+                            + " (" + saved.getItems().size() + " loại thuốc) cho bệnh nhân " + patName + ".",
+                    "/pharmacy/dispensing",
+                    saved.getId()
+            );
+        }
 
         return mapToDto(saved, patient, doctor);
     }

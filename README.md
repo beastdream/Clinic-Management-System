@@ -5,7 +5,7 @@
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0%20%2F%208.4-4479A1?logo=mysql&logoColor=white)
-![Flyway](https://img.shields.io/badge/Flyway-V1%E2%80%93V15-CC0200?logo=flyway&logoColor=white)
+![Flyway](https://img.shields.io/badge/Flyway-V1%E2%80%93V17-CC0200?logo=flyway&logoColor=white)
 
 **MediCare Clinic Management System** là hệ thống quản lý vận hành phòng khám đa khoa toàn diện được xây dựng theo kiến trúc **Modular Monolith**. Hệ thống hỗ trợ trọn vẹn chu trình từ đặt lịch trực tuyến, tiếp đón hàng chờ, khám lâm sàng – bệnh án điện tử (EMR), chỉ định cận lâm sàng, kê đơn thuốc điện tử, thu viện phí cho tới quản lý kho dược theo lô/hạn dùng (FEFO) và quản trị bảo mật đa vai trò (RBAC).
 
@@ -31,7 +31,7 @@ Hệ thống phân quyền chặt chẽ theo **6 vai trò chuẩn** và hỗ tr�
 
 | Vai trò | Phạm vi & Nghiệp vụ chính |
 | :--- | :--- |
-| **Quản trị viên (`ROLE_ADMIN`)** | Quản lý danh mục dùng chung (Chuyên khoa, Phòng khám, Dịch vụ & Bảng giá), quản lý hồ sơ nhân sự & phân quyền đa vai trò, quản lý tài khoản (khóa/mở khóa/đặt lại mật khẩu), cấu hình bảo mật & chế độ bảo trì hệ thống, trung tâm Nhật ký kiểm toán (`audit_logs`) và Báo cáo thống kê quản trị (xuất CSV UTF-8). *Không có quyền đọc bệnh án lâm sàng (Clinical Privacy).* |
+| **Quản trị viên (`ROLE_ADMIN`)** | Quản lý danh mục dùng chung (Chuyên khoa, Phòng khám, Dịch vụ & Bảng giá), quản lý hồ sơ nhân sự & phân quyền đa vai trò, **phê duyệt / từ chối đơn xin nghỉ phép** (`/admin/leave-requests`), quản lý tài khoản (khóa/mở khóa/đặt lại mật khẩu), cấu hình bảo mật & chế độ bảo trì hệ thống, trung tâm Nhật ký kiểm toán (`audit_logs`) và Báo cáo thống kê quản trị (xuất CSV UTF-8). *Không có quyền đọc bệnh án lâm sàng (Clinical Privacy).* |
 | **Tiếp tân (`ROLE_RECEPTIONIST`)** | Bảng điều khiển tiếp đón trong ngày, quầy tiếp đón (`/reception`), đặt lịch hẹn tại quầy, tra cứu & đăng ký hồ sơ hành chính bệnh nhân, xác nhận Check-in, cấp số thứ tự/điều phối hàng chờ khám và hủy lịch có lý do. |
 | **Bác sĩ (`ROLE_DOCTOR`)** | Hàng chờ khám được phân công, mở/lưu nháp/hoàn tất & khóa bệnh án, chuẩn hóa chẩn đoán theo mã bệnh **ICD-10**, kê đơn thuốc điện tử kèm **cảnh báo dị ứng & dị ứng chéo** và tái kê đơn 1-click, chỉ định cận lâm sàng (tự động đẩy viện phí) & nhập kết quả/kết luận, xem bệnh án dọc **EMR** kèm biểu đồ diễn tiến **Huyết áp & BMI**, hẹn tái khám nhanh (+3/+7/+14 ngày/+1 tháng) và in toa thuốc / phiếu chỉ định chuẩn A4. |
 | **Thu ngân (`ROLE_CASHIER`)** | Bảng điều khiển doanh thu & công nợ trong ngày, lập hóa đơn tự động từ lượt khám (gom phí khám + chỉ định CLS, tính tiền hoàn toàn ở Backend bằng `BigDecimal`), ghi nhận thanh toán Tiền mặt / Chuyển khoản (kèm QR mô phỏng) chống thanh toán trùng, hủy hóa đơn có lưu vết (không xóa vật lý) và in phiếu hóa đơn. |
@@ -86,7 +86,7 @@ Clinic Management System/
 │   └── src/main/resources/
 │       ├── application.yml                # Cấu hình gốc an toàn (yêu cầu JWT_SECRET từ env)
 │       ├── application-dev.yml            # Cấu hình môi trường phát triển cục bộ
-│       └── db/migration/                  # Flyway Migrations (V1 → V15)
+│       └── db/migration/                  # Flyway Migrations (V1 → V17)
 ├── frontend/                              # React 18 + TypeScript + Vite + Tailwind CSS
 │   └── src/
 │       ├── components/                    # UI kit, Header, Sidebar, RoleGuard, Auth components
@@ -161,7 +161,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-Khi khởi chạy, **Flyway** tự động áp dụng 15 phiên bản migration (`V1` → `V15`):
+Khi khởi chạy, **Flyway** tự động áp dụng 17 phiên bản migration (`V1` → `V17`):
 - `V1`–`V2`: Lược đồ lõi (Users, Roles, Permissions, Clinic Master, Audit) & dữ liệu khởi tạo.
 - `V3`–`V4`: Bệnh nhân, lịch hẹn, hàng chờ & dữ liệu demo tổng hợp.
 - `V5`–`V7`: Lượt khám lâm sàng, hóa đơn viện phí & giao dịch thanh toán.
@@ -172,6 +172,8 @@ Khi khởi chạy, **Flyway** tự động áp dụng 15 phiên bản migration 
 - `V13`: Cấp phát thuốc theo đơn (`dispensations`, `dispensation_items`) kết hợp xuất kho FEFO.
 - `V14`: Hệ thống thông báo cá nhân cho Bệnh nhân (`patient_notifications`).
 - `V15`: Bộ đếm sinh mã nghiệp vụ nguyên tử chống trùng khi đồng thời (`code_sequences`).
+- `V16`: Quản lý đơn xin nghỉ phép nhân sự (`staff_leave_requests`) và quy trình phê duyệt của Admin.
+- `V17`: Trung tâm thông báo tài khoản trên thanh Header (`user_notifications`) cho toàn bộ vai trò.
 
 **Địa chỉ dịch vụ Backend:**
 - API Base URL: `http://localhost:8080/api/v1`
@@ -189,11 +191,11 @@ npm run dev
 ```
 
 Truy cập giao diện tại `http://localhost:5173`. Các phân hệ chính sẽ tự động hiển thị trên Sidebar theo vai trò tài khoản đang đăng nhập:
-- **Quản trị (`ADMIN`)**: `/admin/settings`, `/admin/master-data`, `/admin/staff`, `/admin/audit-logs`, `/admin/reports`
-- **Tiếp đón (`RECEPTIONIST`)**: `/reception`, `/appointments`, `/doctors`
-- **Bác sĩ (`DOCTOR`)**: `/clinical`, `/patients`, `/doctors`
-- **Thu ngân (`CASHIER`)**: `/billing`, `/doctors`
-- **Kho Dược (`PHARMACIST`)**: `/pharmacy`, `/pharmacy/dispensing`, `/pharmacy/medicines`, `/pharmacy/purchase-orders`, `/pharmacy/inventory`, `/pharmacy/suppliers`
+- **Quản trị (`ADMIN`)**: `/admin/settings`, `/admin/master-data`, `/admin/staff`, `/admin/leave-requests`, `/admin/audit-logs`, `/admin/reports`
+- **Tiếp đón (`RECEPTIONIST`)**: `/reception`, `/appointments`, `/doctors`, `/leave-requests`
+- **Bác sĩ (`DOCTOR`)**: `/clinical`, `/patients`, `/doctors`, `/leave-requests`
+- **Thu ngân (`CASHIER`)**: `/billing`, `/doctors`, `/leave-requests`
+- **Kho Dược (`PHARMACIST`)**: `/pharmacy`, `/pharmacy/dispensing`, `/pharmacy/medicines`, `/pharmacy/purchase-orders`, `/pharmacy/inventory`, `/pharmacy/suppliers`, `/leave-requests`
 - **Cổng Bệnh nhân (`PATIENT`)**: `/portal`, `/portal/appointments`, `/portal/records`, `/portal/prescriptions`, `/portal/invoices`, `/portal/notifications`, `/portal/profile`
 
 ---

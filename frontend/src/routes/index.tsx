@@ -38,6 +38,12 @@ const AdminAuditLogsPage = lazy(() =>
 const AdminReportsPage = lazy(() =>
   import('@/pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage }))
 );
+const AdminLeaveRequestsPage = lazy(() =>
+  import('@/pages/admin/AdminLeaveRequestsPage').then((m) => ({ default: m.AdminLeaveRequestsPage }))
+);
+const StaffLeaveRequestsPage = lazy(() =>
+  import('@/pages/staff/StaffLeaveRequestsPage').then((m) => ({ default: m.StaffLeaveRequestsPage }))
+);
 const PharmacyDashboard = lazy(() =>
   import('@/pages/pharmacy/PharmacyDashboard').then((m) => ({ default: m.PharmacyDashboard }))
 );
@@ -219,6 +225,32 @@ export const AppRoutes: React.FC = () => {
               deniedMessage="Chỉ có Quản trị viên (ADMIN) mới có quyền quản lý Nhân sự & Phân quyền vai trò."
             >
               <AdminStaffPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Đơn xin nghỉ phép nhân sự: Bác sĩ, Tiếp tân, Thu ngân, Dược sĩ */}
+        <Route
+          path="leave-requests"
+          element={
+            <RoleGuard
+              allowedRoles={['ROLE_DOCTOR', 'ROLE_RECEPTIONIST', 'ROLE_CASHIER', 'ROLE_PHARMACIST']}
+              deniedMessage="Chỉ nhân sự phòng khám (Bác sĩ, Tiếp tân, Thu ngân, Dược sĩ) mới được gửi đơn xin nghỉ phép."
+            >
+              <StaffLeaveRequestsPage />
+            </RoleGuard>
+          }
+        />
+
+        {/* Phê duyệt đơn nghỉ phép: CHỈ ADMIN */}
+        <Route
+          path="admin/leave-requests"
+          element={
+            <RoleGuard
+              allowedRoles={['ROLE_ADMIN']}
+              deniedMessage="Chỉ Quản trị viên (ADMIN) mới có quyền phê duyệt hoặc từ chối đơn xin nghỉ phép."
+            >
+              <AdminLeaveRequestsPage />
             </RoleGuard>
           }
         />
