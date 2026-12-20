@@ -9,6 +9,7 @@ import com.clinicmanagement.clinic.repository.RoomRepository;
 import com.clinicmanagement.clinic.repository.SpecialtyRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.staff.entity.StaffProfile;
 import com.clinicmanagement.staff.repository.StaffProfileRepository;
 import com.clinicmanagement.user.entity.Role;
@@ -34,6 +35,12 @@ public class AdminStaffService {
     private final AdminAuditHelper auditHelper;
     private final PasswordEncoder passwordEncoder;
     private final SystemSettingService systemSettingService;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     private static final Set<String> VALID_STAFF_STATUSES = Set.of("ACTIVE", "ON_LEAVE", "TERMINATED");
 
@@ -220,6 +227,29 @@ public class AdminStaffService {
                 Map.of("fullName", oldFullName, "status", oldStatus != null ? oldStatus : "ACTIVE", "roles", oldRoleCodes),
                 Map.of("fullName", saved.getFullName(), "status", saved.getStatus(), "roles", newRoleCodes));
 
+        if (userNotificationService != null && saved.getUserId() != null) {
+            boolean rolesChanged = !oldRoleCodes.equals(newRoleCodes);
+            boolean statusChanged = !Objects.equals(oldStatus, saved.getStatus());
+            if (rolesChanged || statusChanged) {
+                StringBuilder msg = new StringBuilder("Quản trị viên vừa cập nhật thông tin tài khoản nhân sự của bạn.");
+                if (statusChanged) {
+                    msg.append(" Trạng thái công tác: ").append(staffStatusLabel(saved.getStatus())).append(".");
+                }
+                if (rolesChanged) {
+                    msg.append(" Vai trò hiện tại: ").append(String.join(", ", newRoleCodes)).append(".");
+                }
+                userNotificationService.notifyUser(
+                        saved.getUserId(),
+                        rolesChanged ? "ACCOUNT_ROLE_UPDATED" : "STAFF_STATUS_UPDATED",
+                        UserNotificationService.SEVERITY_INFO,
+                        "Cập nhật hồ sơ & phân quyền nhân sự",
+                        msg.toString(),
+                        "/",
+                        saved.getId()
+                );
+            }
+        }
+
         return getAllStaff().stream().filter(s -> s.id().equals(saved.getId())).findFirst().orElse(null);
     }
 
@@ -253,6 +283,27 @@ public class AdminStaffService {
         auditHelper.record(adminUserId, adminUsername, "UPDATE", "staff_profiles", sp.getId(),
                 Map.of("fullName", sp.getFullName(), "status", oldStatus != null ? oldStatus : "ACTIVE"),
                 Map.of("fullName", sp.getFullName(), "status", normalized));
+
+        if (userNotificationService != null && sp.getUserId() != null) {
+            String severity = "ACTIVE".equals(normalized)
+                    ? UserNotificationService.SEVERITY_SUCCESS
+                    : UserNotificationService.SEVERITY_WARNING;
+            userNotificationService.notifyUser(
+                    sp.getUserId(),
+                    "STAFF_STATUS_UPDATED",
+                    severity,
+                    "Trạng thái công tác đã thay đổi",
+                    "Quản trị viên đã chuyển trạng thái công tác của bạn sang: " + staffStatusLabel(normalized) + ".",
+                    "/",
+                    sp.getId()
+            );
+        }
+    }
+
+    private String staffStatusLabel(String status) {
+        if ("ON_LEAVE".equalsIgnoreCase(status)) return "Nghỉ phép";
+        if ("TERMINATED".equalsIgnoreCase(status)) return "Đã thôi việc";
+        return "Đang công tác";
     }
 
     private Set<Role> resolveRolesStrictly(List<String> requestedRoles) {

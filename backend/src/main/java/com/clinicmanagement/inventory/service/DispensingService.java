@@ -10,6 +10,8 @@ import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
 import com.clinicmanagement.common.sequence.CodeSequenceService;
+import com.clinicmanagement.notification.service.UserNotificationService;
+import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.inventory.dto.DispensingDtos.*;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.FefoAllocationLine;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.FefoPreviewResponse;
@@ -67,6 +69,17 @@ public class DispensingService {
     private final PharmacyAuditService auditService;
     private final CodeSequenceService codeSequenceService;
     private final Clock clock;
+    private UserNotificationService userNotificationService;
+    private PatientUserLinkRepository patientUserLinkRepository;
+
+    @Autowired(required = false)
+    public void setNotificationDependencies(
+            UserNotificationService userNotificationService,
+            PatientUserLinkRepository patientUserLinkRepository
+    ) {
+        this.userNotificationService = userNotificationService;
+        this.patientUserLinkRepository = patientUserLinkRepository;
+    }
 
     @Autowired
     public DispensingService(DispensingPrescriptionRepository prescriptionRepository,
@@ -369,6 +382,20 @@ public class DispensingService {
                         "allergyWarningAcknowledged", d.isAllergyWarningAcknowledged(), "lines", auditLines));
         log.info("Cấp phát đơn [{}] -> phiếu [{}], {} dòng lô, tổng {}", p.getPrescriptionCode(),
                 d.getDispenseCode(), d.getItems().size(), total);
+
+        if (userNotificationService != null && patientUserLinkRepository != null) {
+            patientUserLinkRepository.findByPatientId(p.getPatientId()).ifPresent(link ->
+                    userNotificationService.notifyUser(
+                            link.getUserId(),
+                            "PRESCRIPTION_DISPENSED",
+                            UserNotificationService.SEVERITY_SUCCESS,
+                            "Đơn thuốc đã được cấp phát",
+                            "Đơn thuốc " + p.getPrescriptionCode() + " (phiếu " + d.getDispenseCode()
+                                    + ") đã được Nhà thuốc phòng khám cấp phát đầy đủ.",
+                            "/portal/prescriptions",
+                            d.getId()
+                    ));
+        }
 
         return buildDetail(p);
     }

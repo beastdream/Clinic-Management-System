@@ -16,6 +16,7 @@ import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
 import com.clinicmanagement.notification.entity.PatientNotification;
 import com.clinicmanagement.notification.service.PatientNotificationService;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.patient.dto.PatientResponse;
 import com.clinicmanagement.patient.dto.UpdatePatientRequest;
 import com.clinicmanagement.patient.entity.PatientUserLink;
@@ -79,6 +80,12 @@ public class PortalService {
     private final InvoiceService invoiceService;
     private final PatientNotificationService notificationService;
     private final Clock clock;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     public PortalService(PatientUserLinkRepository patientUserLinkRepository,
                          StaffProfileRepository staffProfileRepository,
@@ -216,6 +223,26 @@ public class PortalService {
             // Lịch hẹn đã được lưu: lỗi gửi thông báo không được làm hỏng thao tác đặt lịch
             log.warn("Không tạo được thông báo đặt lịch [{}]: {}", created.getAppointmentCode(), ex.getMessage());
         }
+        if (userNotificationService != null) {
+            String patName = created.getPatientName() != null ? created.getPatientName() : "Bệnh nhân";
+            String specName = created.getSpecialtyName() != null ? " — " + created.getSpecialtyName() : "";
+            String dateStr = created.getAppointmentDate() != null
+                    ? created.getAppointmentDate().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    : "";
+            String timeStr = created.getAppointmentTime() != null
+                    ? created.getAppointmentTime().toString().substring(0, Math.min(5, created.getAppointmentTime().toString().length()))
+                    : "";
+            userNotificationService.notifyRole(
+                    "ROLE_RECEPTIONIST",
+                    "PORTAL_APPOINTMENT_BOOKED",
+                    UserNotificationService.SEVERITY_INFO,
+                    "Lịch hẹn trực tuyến mới từ bệnh nhân",
+                    patName + " vừa đặt lịch " + created.getAppointmentCode()
+                            + " lúc " + timeStr + " ngày " + dateStr + specName + ".",
+                    "/appointments",
+                    created.getId()
+            );
+        }
         return created;
     }
 
@@ -240,6 +267,19 @@ public class PortalService {
             notificationService.notifyAppointmentCancelled(appointmentId, reason);
         } catch (RuntimeException ex) {
             log.warn("Không tạo được thông báo hủy lịch [{}]: {}", appointment.getAppointmentCode(), ex.getMessage());
+        }
+        if (userNotificationService != null) {
+            String patName = appointment.getPatientName() != null ? appointment.getPatientName() : "Bệnh nhân";
+            userNotificationService.notifyRole(
+                    "ROLE_RECEPTIONIST",
+                    "PORTAL_APPOINTMENT_CANCELLED",
+                    UserNotificationService.SEVERITY_WARNING,
+                    "Bệnh nhân vừa hủy lịch hẹn",
+                    patName + " đã hủy lịch " + appointment.getAppointmentCode()
+                            + ". Lý do: " + reason.trim(),
+                    "/appointments",
+                    appointmentId
+            );
         }
         return cancelled;
     }

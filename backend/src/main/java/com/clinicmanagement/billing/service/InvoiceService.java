@@ -29,6 +29,7 @@ import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
 import com.clinicmanagement.common.sequence.CodeSequenceService;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.entity.PatientUserLink;
 import com.clinicmanagement.patient.repository.PatientRepository;
@@ -65,6 +66,12 @@ public class InvoiceService {
     private final AuditTrailService auditTrailService;
     private final ApplicationEventPublisher eventPublisher;
     private final CodeSequenceService codeSequenceService;
+    private UserNotificationService userNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUserNotificationService(UserNotificationService userNotificationService) {
+        this.userNotificationService = userNotificationService;
+    }
 
     public InvoiceService(
             InvoiceRepository invoiceRepository,
@@ -266,6 +273,35 @@ public class InvoiceService {
                 .filter(Objects::nonNull)
                 .toList();
         eventPublisher.publishEvent(new InvoicePaidEvent(saved.getId(), saved.getEncounterId(), orderIds));
+
+        if (userNotificationService != null) {
+            String patName = patientRepository.findByIdAndDeletedAtIsNull(saved.getPatientId())
+                    .map(Patient::getFullName)
+                    .orElse("Bệnh nhân");
+            if (saved.getEncounterId() != null) {
+                userNotificationService.notifyRole(
+                        "ROLE_PHARMACIST",
+                        "INVOICE_PAID_FOR_DISPENSING",
+                        UserNotificationService.SEVERITY_SUCCESS,
+                        "Bệnh nhân đã thanh toán — sẵn sàng cấp phát thuốc",
+                        "Hóa đơn " + saved.getInvoiceCode() + " của bệnh nhân " + patName
+                                + " đã được Thu ngân xác nhận thanh toán.",
+                        "/pharmacy/dispensing",
+                        saved.getId()
+                );
+            }
+            patientUserLinkRepository.findByPatientId(saved.getPatientId()).ifPresent(link ->
+                    userNotificationService.notifyUser(
+                            link.getUserId(),
+                            "INVOICE_PAID",
+                            UserNotificationService.SEVERITY_SUCCESS,
+                            "Thanh toán hóa đơn thành công",
+                            "Hóa đơn viện phí " + saved.getInvoiceCode() + " (" + saved.getTotalAmount().toPlainString()
+                                    + " VNĐ) đã được xác nhận thanh toán.",
+                            "/portal/invoices",
+                            saved.getId()
+                    ));
+        }
 
         return mapToResponse(saved);
     }

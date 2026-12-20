@@ -14,8 +14,10 @@ import com.clinicmanagement.clinic.repository.SpecialtyRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.sequence.CodeSequenceService;
+import com.clinicmanagement.notification.service.UserNotificationService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.repository.PatientRepository;
+import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
 import com.clinicmanagement.staff.entity.StaffProfile;
 import com.clinicmanagement.staff.repository.StaffProfileRepository;
 import org.slf4j.Logger;
@@ -50,6 +52,17 @@ public class AppointmentService {
     /** Múi giờ nghiệp vụ của phòng khám (dùng để xác định "hôm nay" khi tiếp đón). */
     static final ZoneId CLINIC_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private Clock clock = Clock.system(CLINIC_ZONE);
+    private UserNotificationService userNotificationService;
+    private PatientUserLinkRepository patientUserLinkRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotificationDependencies(
+            UserNotificationService userNotificationService,
+            PatientUserLinkRepository patientUserLinkRepository
+    ) {
+        this.userNotificationService = userNotificationService;
+        this.patientUserLinkRepository = patientUserLinkRepository;
+    }
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               PatientRepository patientRepository,
@@ -178,6 +191,7 @@ public class AppointmentService {
                             "queueNumber", queue.getQueueNumber(),
                             "roomId", queue.getRoomId(),
                             "priority", queue.getPriority()));
+            notifyDoctorPatientCheckedIn(saved, queue);
         }
         return enrichResponse(saved);
     }
@@ -236,6 +250,7 @@ public class AppointmentService {
                 "specialty", specialty.getName(),
                 "queueNumber", queue.getQueueNumber(),
                 "priority", queue.getPriority()));
+        notifyDoctorPatientCheckedIn(saved, queue);
         return enrichResponse(saved);
     }
 
@@ -278,7 +293,41 @@ public class AppointmentService {
         auditTrailService.record("CANCEL_APPOINTMENT", "appointments", saved.getId(),
                 Map.of("status", oldStatus),
                 Map.of("status", "CANCELLED", "reason", saved.getCancellationReason()));
+        if (userNotificationService != null && patientUserLinkRepository != null
+                && (reason == null || !reason.startsWith("[Bệnh nhân hủy qua Portal]"))) {
+            patientUserLinkRepository.findByPatientId(saved.getPatientId()).ifPresent(link ->
+                    userNotificationService.notifyUser(
+                            link.getUserId(),
+                            "APPOINTMENT_CANCELLED_BY_CLINIC",
+                            UserNotificationService.SEVERITY_WARNING,
+                            "Lịch hẹn đã bị hủy bởi phòng khám",
+                            "Lịch khám " + saved.getAppointmentCode() + " đã được hủy. Lý do: " + saved.getCancellationReason(),
+                            "/portal/appointments",
+                            saved.getId()
+                    ));
+        }
         return enrichResponse(saved);
+    }
+
+    private void notifyDoctorPatientCheckedIn(Appointment saved, PatientQueue queue) {
+        if (userNotificationService == null || saved.getDoctorId() == null) {
+            return;
+        }
+        staffProfileRepository.findById(saved.getDoctorId()).ifPresent(doc -> {
+            String patName = patientRepository.findByIdAndDeletedAtIsNull(saved.getPatientId())
+                    .map(Patient::getFullName)
+                    .orElse("Bệnh nhân");
+            userNotificationService.notifyUser(
+                    doc.getUserId(),
+                    "PATIENT_CHECKED_IN",
+                    UserNotificationService.SEVERITY_INFO,
+                    "Bệnh nhân mới đã vào hàng chờ khám",
+                    patName + " (STT " + queue.getQueueNumber() + ", mã " + saved.getAppointmentCode()
+                            + ") đã tiếp đón tại quầy và đang chờ khám.",
+                    "/clinical",
+                    saved.getId()
+            );
+        });
     }
 
     @Transactional(readOnly = true)

@@ -21,7 +21,9 @@ import {
   CalendarPlus,
   ClipboardList,
   UserRound,
-  Bell
+  Bell,
+  CalendarOff,
+  CalendarCheck2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { authService } from '@/services/authService';
@@ -122,6 +124,17 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    groupTitle: 'Cá Nhân & Công Tác',
+    items: [
+      {
+        name: 'Xin Nghỉ Phép',
+        href: '/leave-requests',
+        icon: CalendarOff,
+        allowedRoles: ['ROLE_DOCTOR', 'ROLE_RECEPTIONIST', 'ROLE_CASHIER', 'ROLE_PHARMACIST'],
+      },
+    ],
+  },
+  {
     groupTitle: 'Hệ Thống & Cài Đặt',
     items: [
       { 
@@ -142,6 +155,13 @@ const navGroups: NavGroup[] = [
         name: 'Quản Lý Nhân Sự', 
         href: '/admin/staff', 
         icon: UserCog, 
+        badge: 'Admin',
+        allowedRoles: ['ROLE_ADMIN'],
+      },
+      {
+        name: 'Duyệt Nghỉ Phép',
+        href: '/admin/leave-requests',
+        icon: CalendarCheck2,
         badge: 'Admin',
         allowedRoles: ['ROLE_ADMIN'],
       },
