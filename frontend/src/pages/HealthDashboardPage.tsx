@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { 
@@ -29,10 +29,19 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/LoadingSkeleton';
 import { formatDate } from '@/lib/utils';
-import { ReceptionistDashboard } from '@/pages/receptionist/ReceptionistDashboard';
-import { CashierDashboard } from '@/pages/cashier/CashierDashboard';
-import { PharmacyDashboard } from '@/pages/pharmacy/PharmacyDashboard';
-import { PortalHomePage } from '@/pages/patient/PortalHomePage';
+
+const ReceptionistDashboard = lazy(() =>
+  import('@/pages/receptionist/ReceptionistDashboard').then((m) => ({ default: m.ReceptionistDashboard }))
+);
+const CashierDashboard = lazy(() =>
+  import('@/pages/cashier/CashierDashboard').then((m) => ({ default: m.CashierDashboard }))
+);
+const PharmacyDashboard = lazy(() =>
+  import('@/pages/pharmacy/PharmacyDashboard').then((m) => ({ default: m.PharmacyDashboard }))
+);
+const PortalHomePage = lazy(() =>
+  import('@/pages/patient/PortalHomePage').then((m) => ({ default: m.PortalHomePage }))
+);
 
 export const HealthDashboardPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
@@ -81,10 +90,18 @@ export const HealthDashboardPage: React.FC = () => {
   }).format(new Date());
 
   if (isPharmacistOnly) {
-    return <PharmacyDashboard />;
+    return (
+      <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+        <PharmacyDashboard />
+      </Suspense>
+    );
   }
   if (isPatientOnly) {
-    return <PortalHomePage />;
+    return (
+      <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+        <PortalHomePage />
+      </Suspense>
+    );
   }
 
   if (isFrontDesk) {
@@ -115,8 +132,10 @@ export const HealthDashboardPage: React.FC = () => {
           <div className="absolute -right-12 -bottom-12 w-64 h-64 rounded-full bg-white/5 pointer-events-none" />
         </div>
 
-        {isReceptionist && <ReceptionistDashboard />}
-        {isCashier && <CashierDashboard />}
+        <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}>
+          {isReceptionist && <ReceptionistDashboard />}
+          {isCashier && <CashierDashboard />}
+        </Suspense>
       </div>
     );
   }

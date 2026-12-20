@@ -314,6 +314,8 @@ export const BillingInvoicesPage: React.FC = () => {
 
   const currentRoles = authService.getCurrentUser()?.roles ?? [];
   const canBillEncounters = currentRoles.includes('ROLE_CASHIER') || currentRoles.includes('ROLE_ADMIN');
+  const canCreateManualInvoice =
+    currentRoles.includes('ROLE_CASHIER') || currentRoles.includes('ROLE_RECEPTIONIST');
 
   const summary = summaryData?.data;
   const invoices = invoicesData?.data?.items || [];
@@ -350,14 +352,16 @@ export const BillingInvoicesPage: React.FC = () => {
             Làm mới
           </Button>
 
-          <Button
-            size="sm"
-            onClick={() => setShowCreateModal(true)}
-            className="gap-1.5 text-xs bg-teal-600 hover:bg-teal-700 text-white"
-          >
-            <Plus className="h-4 w-4" />
-            Lập hóa đơn mới
-          </Button>
+          {canCreateManualInvoice && (
+            <Button
+              size="sm"
+              onClick={() => setShowCreateModal(true)}
+              className="gap-1.5 text-xs bg-teal-600 hover:bg-teal-700 text-white"
+            >
+              <Plus className="h-4 w-4" />
+              Lập hóa đơn mới
+            </Button>
+          )}
         </div>
       </div>
 

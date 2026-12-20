@@ -88,7 +88,10 @@ public class SecurityConfig {
                         // Admin Management Zone: Defense in Depth (kết hợp cùng @PreAuthorize("hasRole('ADMIN')"))
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 
-                        // Clinical Privacy Rule: ADMIN không tự ý đọc hồ sơ bệnh án
+                        // Clinical Privacy Rule: ADMIN không tự ý đọc hồ sơ bệnh án;
+                        // Dược sĩ / Thu ngân chỉ được phép gọi endpoints đơn thuốc & chỉ định CLS (kiểm tra thêm @PreAuthorize)
+                        .requestMatchers("/api/v1/clinical/prescriptions/**").hasAnyRole("DOCTOR", "PHARMACIST", "CASHIER")
+                        .requestMatchers("/api/v1/clinical/service-orders/**").hasAnyRole("DOCTOR", "CASHIER")
                         .requestMatchers("/api/v1/clinical/**").hasAnyRole("DOCTOR", "PATIENT", "RECEPTIONIST")
 
                         // All other API endpoints require authentication

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import {
   Stethoscope,
   Users,
@@ -32,6 +33,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingCard } from '@/components/ui/LoadingSkeleton';
 import { clinicalService } from '@/services/clinicalService';
+import { getApiErrorMessage } from '@/services/authService';
 import { Encounter, Prescription, ServiceOrder } from '@/types/clinical';
 import { formatDateTime, formatDate } from '@/lib/utils';
 import { Icd10Selector } from './components/Icd10Selector';
@@ -39,6 +41,39 @@ import { PrescriptionWorkbench } from './components/PrescriptionWorkbench';
 import { ServiceOrderWorkbench } from './components/ServiceOrderWorkbench';
 import { PatientEmrTimelineModal } from './components/PatientEmrTimelineModal';
 import { PrintPrescriptionModal, PrintServiceOrdersModal } from './components/PrintMedicalTemplates';
+
+const optionalNumberInRange = (min: number, max: number, message: string, integer = false) =>
+  z
+    .string()
+    .trim()
+    .refine((val) => {
+      if (val === '') return true;
+      const n = Number(val);
+      if (Number.isNaN(n)) return false;
+      if (integer && !Number.isInteger(n)) return false;
+      return n >= min && n <= max;
+    }, message);
+
+const vitalsSchema = z.object({
+  temperature: optionalNumberInRange(30, 45, 'Thân nhiệt phải từ 30 đến 45 °C'),
+  bloodPressure: z
+    .string()
+    .trim()
+    .refine((val) => {
+      if (val === '') return true;
+      const match = /^(\d{2,3})\/(\d{2,3})$/.exec(val);
+      if (!match) return false;
+      const sys = Number(match[1]);
+      const dia = Number(match[2]);
+      return sys >= 50 && sys <= 260 && dia >= 30 && dia <= 160 && sys > dia;
+    }, 'Huyết áp dạng tâm thu/tâm trương (VD: 120/80), tâm thu > tâm trương'),
+  heartRate: optionalNumberInRange(20, 250, 'Nhịp tim phải là số nguyên từ 20 đến 250 lần/phút', true),
+  respiratoryRate: optionalNumberInRange(5, 80, 'Nhịp thở phải là số nguyên từ 5 đến 80 lần/phút', true),
+  weight: optionalNumberInRange(0.3, 300, 'Cân nặng phải từ 0,3 đến 300 kg'),
+  height: optionalNumberInRange(20, 250, 'Chiều cao phải từ 20 đến 250 cm'),
+});
+
+type VitalsErrors = Partial<Record<'temperature' | 'bloodPressure' | 'heartRate' | 'respiratoryRate' | 'weight' | 'height', string>>;
 
 export const ClinicalEncountersPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -63,6 +98,7 @@ export const ClinicalEncountersPage: React.FC = () => {
   const [respiratoryRate, setRespiratoryRate] = useState<string>('');
   const [weight, setWeight] = useState<string>('');
   const [height, setHeight] = useState<string>('');
+  const [vitalsErrors, setVitalsErrors] = useState<VitalsErrors>({});
 
   // Modals for 6 clinical pillars
   const [emrPatientId, setEmrPatientId] = useState<string | null>(null);
@@ -124,6 +160,7 @@ export const ClinicalEncountersPage: React.FC = () => {
       setRespiratoryRate(selectedEncounter.respiratoryRate != null ? String(selectedEncounter.respiratoryRate) : '');
       setWeight(selectedEncounter.weight != null ? String(selectedEncounter.weight) : '');
       setHeight(selectedEncounter.height != null ? String(selectedEncounter.height) : '');
+      setVitalsErrors({});
     }
   }, [selectedEncounter]);
 
@@ -139,8 +176,8 @@ export const ClinicalEncountersPage: React.FC = () => {
       clinicalService.getEncounterById(encId).then((res) => {
         setSelectedEncounter(res.data);
         setActiveTab('encounter');
-      }).catch((err) => {
-        setAlertMessage({ type: 'error', message: err.response?.data?.message || 'Không thể tải phiếu khám' });
+      }).catch((err: unknown) => {
+        setAlertMessage({ type: 'error', message: getApiErrorMessage(err, 'Không thể tải phiếu khám') });
       });
     } else if (patId) {
       setHistoryPatientFilter(patId);
@@ -160,10 +197,10 @@ export const ClinicalEncountersPage: React.FC = () => {
         message: `Đã mở phiếu khám ${res.data.encounterCode} cho bệnh nhân ${res.data.patientName || ''}.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'error',
-        message: err.response?.data?.message || 'Không thể bắt đầu lượt khám.',
+        message: getApiErrorMessage(err, 'Không thể bắt đầu lượt khám.'),
       });
     },
   });
@@ -179,10 +216,10 @@ export const ClinicalEncountersPage: React.FC = () => {
         message: `Đã lưu nháp phiếu khám ${res.data.encounterCode} thành công.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'error',
-        message: err.response?.data?.message || 'Không thể lưu phiếu khám.',
+        message: getApiErrorMessage(err, 'Không thể lưu phiếu khám.'),
       });
     },
   });
@@ -199,10 +236,10 @@ export const ClinicalEncountersPage: React.FC = () => {
         message: `Hoàn tất lượt khám ${res.data.encounterCode} thành công! Phiếu khám đã được khóa an toàn.`,
       });
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       setAlertMessage({
         type: 'error',
-        message: err.response?.data?.message || 'Không thể hoàn tất lượt khám.',
+        message: getApiErrorMessage(err, 'Không thể hoàn tất lượt khám.'),
       });
     },
   });
@@ -220,6 +257,34 @@ export const ClinicalEncountersPage: React.FC = () => {
     setFollowUpDate(`${yyyy}-${mm}-${dd}`);
   };
 
+  const validateVitals = (): boolean => {
+    const parsed = vitalsSchema.safeParse({
+      temperature,
+      bloodPressure,
+      heartRate,
+      respiratoryRate,
+      weight,
+      height,
+    });
+    if (parsed.success) {
+      setVitalsErrors({});
+      return true;
+    }
+    const nextErrors: VitalsErrors = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as keyof VitalsErrors | undefined;
+      if (key && !nextErrors[key]) {
+        nextErrors[key] = issue.message;
+      }
+    }
+    setVitalsErrors(nextErrors);
+    setAlertMessage({
+      type: 'error',
+      message: Object.values(nextErrors)[0] || 'Thông số sinh hiệu chưa hợp lệ. Vui lòng kiểm tra lại.',
+    });
+    return false;
+  };
+
   const handleSaveDraft = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!selectedEncounter) return;
@@ -230,6 +295,7 @@ export const ClinicalEncountersPage: React.FC = () => {
       });
       return;
     }
+    if (!validateVitals()) return;
 
     updateEncounterMutation.mutate({
       id: selectedEncounter.id,
@@ -259,6 +325,10 @@ export const ClinicalEncountersPage: React.FC = () => {
         type: 'error',
         message: 'Vui lòng nhập chẩn đoán cụ thể trước khi hoàn tất lượt khám.',
       });
+      return;
+    }
+    if (!validateVitals()) {
+      setConfirmCompleteModal(false);
       return;
     }
     // Save draft first then complete
@@ -683,10 +753,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         step="0.1"
                         placeholder="36.5"
                         value={temperature}
-                        onChange={(e) => setTemperature(e.target.value)}
+                        onChange={(e) => {
+                          setTemperature(e.target.value);
+                          if (vitalsErrors.temperature) setVitalsErrors((prev) => ({ ...prev, temperature: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.temperature ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.temperature && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.temperature}</p>}
                     </div>
 
                     <div>
@@ -697,10 +771,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         type="text"
                         placeholder="120/80"
                         value={bloodPressure}
-                        onChange={(e) => setBloodPressure(e.target.value)}
+                        onChange={(e) => {
+                          setBloodPressure(e.target.value);
+                          if (vitalsErrors.bloodPressure) setVitalsErrors((prev) => ({ ...prev, bloodPressure: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.bloodPressure ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.bloodPressure && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.bloodPressure}</p>}
                     </div>
 
                     <div>
@@ -711,10 +789,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         type="number"
                         placeholder="75"
                         value={heartRate}
-                        onChange={(e) => setHeartRate(e.target.value)}
+                        onChange={(e) => {
+                          setHeartRate(e.target.value);
+                          if (vitalsErrors.heartRate) setVitalsErrors((prev) => ({ ...prev, heartRate: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.heartRate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.heartRate && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.heartRate}</p>}
                     </div>
 
                     <div>
@@ -725,10 +807,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         type="number"
                         placeholder="18"
                         value={respiratoryRate}
-                        onChange={(e) => setRespiratoryRate(e.target.value)}
+                        onChange={(e) => {
+                          setRespiratoryRate(e.target.value);
+                          if (vitalsErrors.respiratoryRate) setVitalsErrors((prev) => ({ ...prev, respiratoryRate: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.respiratoryRate ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.respiratoryRate && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.respiratoryRate}</p>}
                     </div>
 
                     <div>
@@ -740,10 +826,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         step="0.1"
                         placeholder="65"
                         value={weight}
-                        onChange={(e) => setWeight(e.target.value)}
+                        onChange={(e) => {
+                          setWeight(e.target.value);
+                          if (vitalsErrors.weight) setVitalsErrors((prev) => ({ ...prev, weight: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.weight ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.weight && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.weight}</p>}
                     </div>
 
                     <div>
@@ -755,10 +845,14 @@ export const ClinicalEncountersPage: React.FC = () => {
                         step="0.5"
                         placeholder="168"
                         value={height}
-                        onChange={(e) => setHeight(e.target.value)}
+                        onChange={(e) => {
+                          setHeight(e.target.value);
+                          if (vitalsErrors.height) setVitalsErrors((prev) => ({ ...prev, height: undefined }));
+                        }}
                         disabled={isFormLocked}
-                        className="w-full text-xs font-semibold rounded-lg border border-slate-200 px-2.5 py-2 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+                        className={`w-full text-xs font-semibold rounded-lg border px-2.5 py-2 focus:outline-none disabled:bg-slate-50 ${vitalsErrors.height ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-teal-500'}`}
                       />
+                      {vitalsErrors.height && <p className="mt-1 text-[11px] text-rose-600">{vitalsErrors.height}</p>}
                     </div>
                   </div>
                 </CardContent>

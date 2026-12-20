@@ -9,6 +9,7 @@ import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.inventory.dto.DispensingDtos.*;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.FefoAllocationLine;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.FefoPreviewResponse;
@@ -64,6 +65,7 @@ public class DispensingService {
     private final InvoiceService invoiceService;
     private final PharmacyMapper mapper;
     private final PharmacyAuditService auditService;
+    private final CodeSequenceService codeSequenceService;
     private final Clock clock;
 
     @Autowired
@@ -74,9 +76,11 @@ public class DispensingService {
                              ClinicalPrescriptionService clinicalPrescriptionService,
                              InvoiceService invoiceService,
                              PharmacyMapper mapper,
-                             PharmacyAuditService auditService) {
+                             PharmacyAuditService auditService,
+                             CodeSequenceService codeSequenceService) {
         this(prescriptionRepository, dispensationRepository, batchRepository, stockService,
-                clinicalPrescriptionService, invoiceService, mapper, auditService, Clock.system(PharmacyMapper.CLINIC_ZONE));
+                clinicalPrescriptionService, invoiceService, mapper, auditService, codeSequenceService,
+                Clock.system(PharmacyMapper.CLINIC_ZONE));
     }
 
     DispensingService(DispensingPrescriptionRepository prescriptionRepository,
@@ -87,6 +91,7 @@ public class DispensingService {
                       InvoiceService invoiceService,
                       PharmacyMapper mapper,
                       PharmacyAuditService auditService,
+                      CodeSequenceService codeSequenceService,
                       Clock clock) {
         this.prescriptionRepository = prescriptionRepository;
         this.dispensationRepository = dispensationRepository;
@@ -96,6 +101,7 @@ public class DispensingService {
         this.invoiceService = invoiceService;
         this.mapper = mapper;
         this.auditService = auditService;
+        this.codeSequenceService = codeSequenceService;
         this.clock = clock;
     }
 
@@ -414,11 +420,6 @@ public class DispensingService {
 
     private String generateCode() {
         String prefix = "CP-" + LocalDate.now(clock).format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
-        long seq = dispensationRepository.countByDispenseCodeStartingWith(prefix) + 1;
-        String code;
-        do {
-            code = prefix + String.format("%03d", seq++);
-        } while (dispensationRepository.existsByDispenseCode(code));
-        return code;
+        return codeSequenceService.nextCode(prefix, 3, dispensationRepository::existsByDispenseCode);
     }
 }

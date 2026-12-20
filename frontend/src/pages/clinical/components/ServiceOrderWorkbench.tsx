@@ -9,6 +9,7 @@ import {
   X
 } from 'lucide-react';
 import { clinicalService, AvailableServiceItem } from '@/services/clinicalService';
+import { getApiErrorMessage } from '@/services/authService';
 import { ServiceOrder, CreateServiceOrderPayload, UpdateServiceOrderResultPayload } from '@/types/clinical';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -72,8 +73,8 @@ export const ServiceOrderWorkbench: React.FC<ServiceOrderWorkbenchProps> = ({
       setOrderNotes('');
       showNotification('success', `Đã chỉ định dịch vụ "${res.data.serviceName}" và đẩy vào viện phí!`);
     },
-    onError: (err: any) => {
-      showNotification('error', err?.response?.data?.message || 'Không thể chỉ định dịch vụ.');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Không thể chỉ định dịch vụ.'));
     },
   });
 
@@ -85,8 +86,8 @@ export const ServiceOrderWorkbench: React.FC<ServiceOrderWorkbenchProps> = ({
       setSelectedOrderForResults(null);
       showNotification('success', 'Đã lưu kết quả cận lâm sàng thành công!');
     },
-    onError: (err: any) => {
-      showNotification('error', err?.response?.data?.message || 'Lỗi khi cập nhật kết quả.');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Lỗi khi cập nhật kết quả.'));
     },
   });
 
@@ -96,8 +97,8 @@ export const ServiceOrderWorkbench: React.FC<ServiceOrderWorkbenchProps> = ({
       queryClient.invalidateQueries({ queryKey: ['clinical', 'service-orders', encounterId] });
       showNotification('success', 'Đã hủy chỉ định dịch vụ.');
     },
-    onError: (err: any) => {
-      showNotification('error', err?.response?.data?.message || 'Không thể hủy chỉ định.');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Không thể hủy chỉ định.'));
     },
   });
 

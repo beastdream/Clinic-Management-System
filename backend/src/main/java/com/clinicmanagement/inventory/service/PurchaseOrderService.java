@@ -3,6 +3,7 @@ package com.clinicmanagement.inventory.service;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.CreatePurchaseOrderRequest;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.PurchaseOrderItemRequest;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.PurchaseOrderResponse;
@@ -40,6 +41,7 @@ public class PurchaseOrderService {
     private final StockService stockService;
     private final PharmacyMapper mapper;
     private final PharmacyAuditService auditService;
+    private final CodeSequenceService codeSequenceService;
 
     public PurchaseOrderService(PurchaseOrderRepository purchaseOrderRepository,
                                 SupplierRepository supplierRepository,
@@ -47,7 +49,8 @@ public class PurchaseOrderService {
                                 MedicineBatchRepository batchRepository,
                                 StockService stockService,
                                 PharmacyMapper mapper,
-                                PharmacyAuditService auditService) {
+                                PharmacyAuditService auditService,
+                                CodeSequenceService codeSequenceService) {
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.supplierRepository = supplierRepository;
         this.medicineRepository = medicineRepository;
@@ -55,6 +58,7 @@ public class PurchaseOrderService {
         this.stockService = stockService;
         this.mapper = mapper;
         this.auditService = auditService;
+        this.codeSequenceService = codeSequenceService;
     }
 
     @Transactional(readOnly = true)
@@ -221,12 +225,6 @@ public class PurchaseOrderService {
 
     private String generateCode(LocalDate date) {
         String prefix = "PN-" + date.format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
-        long seq = purchaseOrderRepository.countByPoCodeStartingWith(prefix) + 1;
-        String code = prefix + String.format("%03d", seq);
-        while (purchaseOrderRepository.existsByPoCode(code)) {
-            seq++;
-            code = prefix + String.format("%03d", seq);
-        }
-        return code;
+        return codeSequenceService.nextCode(prefix, 3, purchaseOrderRepository::existsByPoCode);
     }
 }

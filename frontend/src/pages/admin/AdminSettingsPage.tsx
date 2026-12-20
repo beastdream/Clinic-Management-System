@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/LoadingSkeleton';
 import { formatDate } from '@/lib/utils';
-import { authService } from '@/services/authService';
+import { authService, getApiErrorMessage } from '@/services/authService';
 
 export const AdminSettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -98,8 +98,8 @@ export const AdminSettingsPage: React.FC = () => {
       setSettingsForm(res.data);
       showNotification('success', 'Cập nhật cài đặt hệ thống thành công!');
     },
-    onError: (err: any) => {
-      showNotification('error', err.response?.data?.message || 'Có lỗi xảy ra khi cập nhật cài đặt');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Có lỗi xảy ra khi cập nhật cài đặt'));
     },
   });
 
@@ -110,8 +110,8 @@ export const AdminSettingsPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
       showNotification('success', `Đã mở khóa tài khoản [${res.data.username}] thành công!`);
     },
-    onError: (err: any) => {
-      showNotification('error', err.response?.data?.message || 'Không thể mở khóa tài khoản');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Không thể mở khóa tài khoản'));
     },
   });
 
@@ -124,8 +124,8 @@ export const AdminSettingsPage: React.FC = () => {
       setSelectedUserForStatus(null);
       showNotification('success', `Đã đổi trạng thái tài khoản [${res.data.username}] sang ${res.data.status}`);
     },
-    onError: (err: any) => {
-      showNotification('error', err.response?.data?.message || 'Không thể cập nhật trạng thái');
+    onError: (err: unknown) => {
+      showNotification('error', getApiErrorMessage(err, 'Không thể cập nhật trạng thái'));
     },
   });
 
@@ -141,8 +141,8 @@ export const AdminSettingsPage: React.FC = () => {
       setPasswordError('');
       showNotification('success', 'Đã đặt lại mật khẩu cho tài khoản thành công!');
     },
-    onError: (err: any) => {
-      setPasswordError(err.response?.data?.message || 'Không thể đặt lại mật khẩu');
+    onError: (err: unknown) => {
+      setPasswordError(getApiErrorMessage(err, 'Không thể đặt lại mật khẩu'));
     },
   });
 

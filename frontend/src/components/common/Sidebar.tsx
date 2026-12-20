@@ -181,10 +181,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile }) =
     return () => window.removeEventListener('storage', updateRoles);
   }, []);
 
-  // Filter items by role (or show all if guest)
+  // Filter items by role (hide privileged menus when unauthenticated)
   const isItemVisible = (item: NavItem): boolean => {
     if (!item.allowedRoles || item.allowedRoles.length === 0) return true;
-    if (userRoles.length === 0) return true; // Show demo items to guests
+    if (userRoles.length === 0) return false;
 
     return userRoles.some((role) =>
       item.allowedRoles!.some(

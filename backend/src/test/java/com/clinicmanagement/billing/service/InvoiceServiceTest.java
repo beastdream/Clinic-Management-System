@@ -26,6 +26,7 @@ import com.clinicmanagement.clinical.repository.ServiceOrderRepository;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
 import com.clinicmanagement.common.response.PageResponse;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.patient.entity.Patient;
 import com.clinicmanagement.patient.repository.PatientRepository;
 import com.clinicmanagement.patient.repository.PatientUserLinkRepository;
@@ -75,6 +76,7 @@ class InvoiceServiceTest {
     @Mock ServiceOrderRepository serviceOrderRepository;
     @Mock AuditTrailService auditTrailService;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock CodeSequenceService codeSequenceService;
 
     InvoiceService invoiceService;
 
@@ -88,10 +90,12 @@ class InvoiceServiceTest {
         // Bản đọc có khóa trả cùng dữ liệu với bản đọc thường mà từng test đã stub
         when(invoiceRepository.findActiveByEncounterIdForUpdate(anyString()))
                 .thenAnswer(inv -> invoiceRepository.findActiveByEncounterId(inv.getArgument(0)));
+        when(codeSequenceService.nextCode(anyString(), anyInt(), any()))
+                .thenAnswer(inv -> inv.getArgument(0, String.class) + "001");
         invoiceService = new InvoiceService(invoiceRepository, invoiceItemRepository, paymentRepository,
                 patientRepository, serviceItemRepository, servicePriceRepository, staffProfileRepository,
                 patientUserLinkRepository, auditLogRepository, appointmentRepository, encounterRepository,
-                serviceOrderRepository, auditTrailService, eventPublisher);
+                serviceOrderRepository, auditTrailService, eventPublisher, codeSequenceService);
 
         examNoi = service("svc-kham-noi", "DV_KHAM_NOI", "Khám Nội", "EXAM", "spec-noi");
         xnMau = service("svc-xn-mau", "XN_CONG_THUC_MAU", "Công thức máu", "LAB", null);

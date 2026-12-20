@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Header } from '@/components/common/Header';
 import { Sidebar } from '@/components/common/Sidebar';
+import { authService } from '@/services/authService';
 
 export const DashboardLayout: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation();
+
+  if (!authService.isAuthenticated()) {
+    const from = location.pathname + location.search;
+    return <Navigate to="/login" state={{ from: from !== '/' ? from : undefined }} replace />;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">

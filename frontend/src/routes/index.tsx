@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
@@ -8,31 +8,81 @@ import { CheckEmailPage } from '@/pages/auth/CheckEmailPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { GoogleCompleteProfilePage } from '@/pages/auth/GoogleCompleteProfilePage';
 import { HealthDashboardPage } from '@/pages/HealthDashboardPage';
-import { PatientsPage } from '@/pages/PatientsPage';
-import { AppointmentsPage } from '@/pages/AppointmentsPage';
-import { ReceptionDeskPage } from '@/pages/receptionist/ReceptionDeskPage';
-import { DoctorsPage } from '@/pages/DoctorsPage';
-import { ClinicalEncountersPage } from '@/pages/clinical/ClinicalEncountersPage';
-import { BillingInvoicesPage } from '@/pages/billing/BillingInvoicesPage';
-import { AdminSettingsPage } from '@/pages/admin/AdminSettingsPage';
-import { AdminMasterDataPage } from '@/pages/admin/AdminMasterDataPage';
-import { AdminStaffPage } from '@/pages/admin/AdminStaffPage';
-import { AdminAuditLogsPage } from '@/pages/admin/AdminAuditLogsPage';
-import { AdminReportsPage } from '@/pages/admin/AdminReportsPage';
 import { RoleGuard } from '@/components/guard/RoleGuard';
-import { PharmacyDashboard } from '@/pages/pharmacy/PharmacyDashboard';
-import { PharmacyMedicinesPage } from '@/pages/pharmacy/PharmacyMedicinesPage';
-import { PharmacySuppliersPage } from '@/pages/pharmacy/PharmacySuppliersPage';
-import { PurchaseOrdersPage } from '@/pages/pharmacy/PurchaseOrdersPage';
-import { InventoryPage } from '@/pages/pharmacy/InventoryPage';
-import { DispensingPage } from '@/pages/pharmacy/DispensingPage';
-import { PortalHomePage } from '@/pages/patient/PortalHomePage';
-import { PortalAppointmentsPage } from '@/pages/patient/PortalAppointmentsPage';
-import { PortalRecordsPage } from '@/pages/patient/PortalRecordsPage';
-import { PortalPrescriptionsPage } from '@/pages/patient/PortalPrescriptionsPage';
-import { PortalInvoicesPage } from '@/pages/patient/PortalInvoicesPage';
-import { PortalProfilePage } from '@/pages/patient/PortalProfilePage';
-import { PortalNotificationsPage } from '@/pages/patient/PortalNotificationsPage';
+import { LoadingCard } from '@/components/ui/LoadingSkeleton';
+
+const PatientsPage = lazy(() => import('@/pages/PatientsPage').then((m) => ({ default: m.PatientsPage })));
+const AppointmentsPage = lazy(() => import('@/pages/AppointmentsPage').then((m) => ({ default: m.AppointmentsPage })));
+const ReceptionDeskPage = lazy(() =>
+  import('@/pages/receptionist/ReceptionDeskPage').then((m) => ({ default: m.ReceptionDeskPage }))
+);
+const DoctorsPage = lazy(() => import('@/pages/DoctorsPage').then((m) => ({ default: m.DoctorsPage })));
+const ClinicalEncountersPage = lazy(() =>
+  import('@/pages/clinical/ClinicalEncountersPage').then((m) => ({ default: m.ClinicalEncountersPage }))
+);
+const BillingInvoicesPage = lazy(() =>
+  import('@/pages/billing/BillingInvoicesPage').then((m) => ({ default: m.BillingInvoicesPage }))
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage }))
+);
+const AdminMasterDataPage = lazy(() =>
+  import('@/pages/admin/AdminMasterDataPage').then((m) => ({ default: m.AdminMasterDataPage }))
+);
+const AdminStaffPage = lazy(() =>
+  import('@/pages/admin/AdminStaffPage').then((m) => ({ default: m.AdminStaffPage }))
+);
+const AdminAuditLogsPage = lazy(() =>
+  import('@/pages/admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage }))
+);
+const AdminReportsPage = lazy(() =>
+  import('@/pages/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage }))
+);
+const PharmacyDashboard = lazy(() =>
+  import('@/pages/pharmacy/PharmacyDashboard').then((m) => ({ default: m.PharmacyDashboard }))
+);
+const PharmacyMedicinesPage = lazy(() =>
+  import('@/pages/pharmacy/PharmacyMedicinesPage').then((m) => ({ default: m.PharmacyMedicinesPage }))
+);
+const PharmacySuppliersPage = lazy(() =>
+  import('@/pages/pharmacy/PharmacySuppliersPage').then((m) => ({ default: m.PharmacySuppliersPage }))
+);
+const PurchaseOrdersPage = lazy(() =>
+  import('@/pages/pharmacy/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage }))
+);
+const InventoryPage = lazy(() =>
+  import('@/pages/pharmacy/InventoryPage').then((m) => ({ default: m.InventoryPage }))
+);
+const DispensingPage = lazy(() =>
+  import('@/pages/pharmacy/DispensingPage').then((m) => ({ default: m.DispensingPage }))
+);
+const PortalHomePage = lazy(() =>
+  import('@/pages/patient/PortalHomePage').then((m) => ({ default: m.PortalHomePage }))
+);
+const PortalAppointmentsPage = lazy(() =>
+  import('@/pages/patient/PortalAppointmentsPage').then((m) => ({ default: m.PortalAppointmentsPage }))
+);
+const PortalRecordsPage = lazy(() =>
+  import('@/pages/patient/PortalRecordsPage').then((m) => ({ default: m.PortalRecordsPage }))
+);
+const PortalPrescriptionsPage = lazy(() =>
+  import('@/pages/patient/PortalPrescriptionsPage').then((m) => ({ default: m.PortalPrescriptionsPage }))
+);
+const PortalInvoicesPage = lazy(() =>
+  import('@/pages/patient/PortalInvoicesPage').then((m) => ({ default: m.PortalInvoicesPage }))
+);
+const PortalProfilePage = lazy(() =>
+  import('@/pages/patient/PortalProfilePage').then((m) => ({ default: m.PortalProfilePage }))
+);
+const PortalNotificationsPage = lazy(() =>
+  import('@/pages/patient/PortalNotificationsPage').then((m) => ({ default: m.PortalNotificationsPage }))
+);
+
+const PageFallback = (
+  <div className="p-4">
+    <LoadingCard />
+  </div>
+);
 
 /** Dược sĩ thao tác; Admin chỉ xem (backend chặn ghi bằng @PreAuthorize hasRole('PHARMACIST')). */
 const PHARMACY_ROLES = ['ROLE_PHARMACIST', 'ROLE_ADMIN'];
@@ -62,6 +112,7 @@ const portalRoute = (path: string, page: React.ReactNode) => (
 
 export const AppRoutes: React.FC = () => {
   return (
+    <Suspense fallback={PageFallback}>
     <Routes>
       <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
@@ -198,11 +249,14 @@ export const AppRoutes: React.FC = () => {
           }
         />
 
-        {/* Thu ngân & viện phí: Thu ngân, Admin, Tiếp tân */}
+        {/* Thu ngân & viện phí: CHỈ Thu ngân & Tiếp tân (Admin không thao tác viện phí trực tiếp) */}
         <Route
           path="billing"
           element={
-            <RoleGuard allowedRoles={['ROLE_CASHIER', 'ROLE_ADMIN', 'ROLE_RECEPTIONIST']}>
+            <RoleGuard
+              allowedRoles={['ROLE_CASHIER', 'ROLE_RECEPTIONIST']}
+              deniedMessage="Chỉ Thu ngân hoặc Tiếp tân mới được truy cập quầy Thu ngân & Viện phí."
+            >
               <BillingInvoicesPage />
             </RoleGuard>
           }
@@ -239,5 +293,6 @@ export const AppRoutes: React.FC = () => {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 };

@@ -9,6 +9,7 @@ import com.clinicmanagement.clinical.entity.PrescriptionItem;
 import com.clinicmanagement.clinical.service.ClinicalPrescriptionService;
 import com.clinicmanagement.common.exception.BusinessException;
 import com.clinicmanagement.common.exception.ErrorCode;
+import com.clinicmanagement.common.sequence.CodeSequenceService;
 import com.clinicmanagement.inventory.dto.DispensingDtos.DispenseRequest;
 import com.clinicmanagement.inventory.dto.PharmacyDtos.FefoAllocationLine;
 import com.clinicmanagement.inventory.entity.Dispensation;
@@ -56,6 +57,7 @@ class DispensingServiceTest {
     @Mock InvoiceService invoiceService;
     @Mock PharmacyMapper mapper;
     @Mock PharmacyAuditService auditService;
+    @Mock CodeSequenceService codeSequenceService;
 
     private DispensingService service;
     private Prescription prescription;
@@ -65,8 +67,10 @@ class DispensingServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(TODAY.atStartOfDay(ZONE).plusHours(9).toInstant(), ZONE);
+        when(codeSequenceService.nextCode(anyString(), anyInt(), any()))
+                .thenAnswer(inv -> inv.getArgument(0, String.class) + "001");
         service = new DispensingService(prescriptionRepository, dispensationRepository, batchRepository, stockService,
-                clinicalPrescriptionService, invoiceService, mapper, auditService, clock);
+                clinicalPrescriptionService, invoiceService, mapper, auditService, codeSequenceService, clock);
 
         // Đơn: thuốc B (6 viên) đứng trước thuốc A (10 viên) để kiểm tra thứ tự khóa theo medicineId
         prescription = new Prescription();

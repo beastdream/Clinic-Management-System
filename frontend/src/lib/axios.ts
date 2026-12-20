@@ -32,12 +32,14 @@ apiClient.interceptors.response.use(
       const { status, data } = error.response;
       const isAuthCall = (error.config?.url ?? '').includes('/auth/');
       if (status === 401 && !isAuthCall) {
-        // Phiên hết hạn / token không hợp lệ: xóa phiên và đưa về trang đăng nhập
+        // Chỉ báo "phiên hết hạn" khi thực sự đang có phiên đăng nhập trước đó
+        const hadSession = Boolean(localStorage.getItem('access_token'));
         localStorage.removeItem('access_token');
         localStorage.removeItem('user_info');
         if (!window.location.pathname.startsWith('/login')) {
           const next = encodeURIComponent(window.location.pathname + window.location.search);
-          window.location.assign(`/login?expired=1&redirect=${next}`);
+          const expiredParam = hadSession ? 'expired=1&' : '';
+          window.location.assign(`/login?${expiredParam}redirect=${next}`);
         }
       }
       return Promise.reject(data || new Error(`Lỗi máy chủ (${status})`));
