@@ -3,7 +3,6 @@ export interface DatabaseHealthInfo {
   databaseProduct: string;
   databaseVersion: string;
   driverName?: string;
-  url: string;
   defaultTransactionIsolation?: number;
 }
 

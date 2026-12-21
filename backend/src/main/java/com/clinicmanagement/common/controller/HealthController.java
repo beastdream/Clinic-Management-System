@@ -62,7 +62,8 @@ public class HealthController {
         healthInfo.put("timestampVietnam", nowVn.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
         healthInfo.put("timezone", "Asia/Ho_Chi_Minh");
 
-        // Database connection probe
+        // Database connection probe.
+        // Trang này không cần đăng nhập: không trả địa chỉ database hay nguyên văn lỗi, chi tiết chỉ ghi vào log.
         Map<String, Object> dbInfo = new LinkedHashMap<>();
         try (Connection conn = dataSource.getConnection()) {
             DatabaseMetaData metaData = conn.getMetaData();
@@ -70,12 +71,11 @@ public class HealthController {
             dbInfo.put("databaseProduct", metaData.getDatabaseProductName());
             dbInfo.put("databaseVersion", metaData.getDatabaseProductVersion());
             dbInfo.put("driverName", metaData.getDriverName());
-            dbInfo.put("url", metaData.getURL());
             dbInfo.put("defaultTransactionIsolation", conn.getTransactionIsolation());
         } catch (Exception ex) {
             log.error("Kiểm tra kết nối Database thất bại: {}", ex.getMessage());
             dbInfo.put("status", "DISCONNECTED");
-            dbInfo.put("error", ex.getMessage());
+            dbInfo.put("error", "Không kết nối được cơ sở dữ liệu");
             healthInfo.put("status", "DEGRADED");
         }
         healthInfo.put("database", dbInfo);

@@ -128,7 +128,7 @@
 | :---: | :--- | :--- | :---: |
 | 8.1 | Kiểm thử Tích hợp Chu trình Thăm khám Toàn vẹn (End-to-End): vòng 1 — 81 ca kiểm thử API (`scripts/e2e/system-test.mjs`), báo cáo `reports/TEST_REPORT_ROUND1.md` | QA, Developer | `COMPLETE` |
 | 8.2 | Kiểm thử Tải Đồng thời (check-in, tạo hồ sơ, lập hóa đơn, thanh toán, cấp phát cùng lúc); sửa deadlock cấp STT và sinh mã trùng (Flyway `V15`) | QA, Developer | `COMPLETE` |
-| 8.3 | Kiểm thử Xâm nhập & Bảo mật: đã kiểm 401/403, RBAC 6 vai trò, IDOR cổng bệnh nhân (sửa BUG-01, BUG-02); chưa kiểm SQLi, XSS | QA, Security | `IN PROGRESS` |
+| 8.3 | Kiểm thử Xâm nhập & Bảo mật: đã kiểm 401/403, RBAC 6 vai trò, IDOR cổng bệnh nhân (sửa BUG-01, BUG-02), ẩn địa chỉ database ở `/api/v1/health`; chưa kiểm SQLi, XSS | QA, Security | `IN PROGRESS` |
 | 8.4 | Tối ưu hóa Chỉ mục MySQL 8.4 LTS & Truy vấn chậm | Database Admin | `NOT STARTED` |
 | 8.5 | Đóng gói Ứng dụng Backend Spring Boot thành JAR thực thi (trong image Docker, xem `docs/DEPLOY.md`) | DevOps | `COMPLETE` |
 | 8.6 | Build Ứng dụng Frontend React Vite thành Production Assets (phục vụ cùng địa chỉ với API trong image Docker) | Frontend Lead | `COMPLETE` |
