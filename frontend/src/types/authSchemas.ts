@@ -91,3 +91,15 @@ export const resendEmailSchema = z.object({
 });
 
 export type ResendEmailFormValues = z.infer<typeof resendEmailSchema>;
+
+// Khớp VerifyEmailRequest ở backend: email + mã OTP đúng 6 chữ số
+export const verifyOtpSchema = z.object({
+  email: z.string().trim().min(1, 'Vui lòng nhập email').email('Email không đúng định dạng'),
+  code: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập mã xác thực')
+    .regex(/^\d{6}$/, 'Mã xác thực gồm đúng 6 chữ số'),
+});
+
+export type VerifyOtpFormValues = z.infer<typeof verifyOtpSchema>;

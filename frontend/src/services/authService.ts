@@ -39,8 +39,9 @@ export const authService = {
     return response.data;
   },
 
-  verifyEmail: async (token: string): Promise<ApiResponse<{ email: string }>> => {
-    const response = await apiClient.post<ApiResponse<{ email: string }>>('/auth/verify-email', { token });
+  /** Xác thực email bằng mã OTP 6 chữ số đã gửi tới hộp thư. */
+  verifyEmail: async (email: string, code: string): Promise<ApiResponse<{ email: string }>> => {
+    const response = await apiClient.post<ApiResponse<{ email: string }>>('/auth/verify-email', { email, code });
     return response.data;
   },
 

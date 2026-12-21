@@ -87,7 +87,9 @@ app:
   mail:
     from: ${MAIL_FROM:MediCare Clinic <no-reply@medicare-clinic.local>}
   email-verification:
-    expiration-hours: ${EMAIL_VERIFICATION_EXPIRATION_HOURS:24}
+    # Mã OTP 6 chữ số gửi qua email
+    otp-expiration-minutes: ${EMAIL_VERIFICATION_OTP_EXPIRATION_MINUTES:10}
+    otp-max-attempts: 5
     resend-cooldown-seconds: 60
   google:
     # OAuth 2.0 Client ID (Web application) tạo tại Google Cloud Console; để trống = tắt đăng nhập Google

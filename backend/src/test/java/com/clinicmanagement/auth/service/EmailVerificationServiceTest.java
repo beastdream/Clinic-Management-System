@@ -17,6 +17,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTest {
 
+    private static final String EMAIL = "thu.nghiem@example.com";
+
     @Mock EmailVerificationTokenRepository tokenRepository;
     @Mock UserRepository userRepository;
     @Mock ApplicationEventPublisher eventPublisher;
@@ -36,8 +40,8 @@ class EmailVerificationServiceTest {
     @BeforeEach
     void setUp() {
         service = new EmailVerificationService(tokenRepository, userRepository, eventPublisher);
-        ReflectionTestUtils.setField(service, "frontendUrl", "http://localhost:5173/");
-        ReflectionTestUtils.setField(service, "expirationHours", 24L);
+        ReflectionTestUtils.setField(service, "expirationMinutes", 10L);
+        ReflectionTestUtils.setField(service, "maxAttempts", 5);
         ReflectionTestUtils.setField(service, "resendCooldownSeconds", 60L);
     }
 
@@ -45,20 +49,30 @@ class EmailVerificationServiceTest {
         User user = new User();
         user.setId("user-1");
         user.setUsername("benhnhan_moi");
-        user.setEmail("thu.nghiem@example.com");
+        user.setEmail(EMAIL);
         return user;
     }
 
-    private EmailVerificationToken token(Instant expiresAt, Instant usedAt) {
+    private EmailVerificationToken activeToken(String code, Instant expiresAt) {
         EmailVerificationToken t = new EmailVerificationToken();
         t.setUserId("user-1");
+        t.setTokenHash(EmailVerificationService.hashOtp("user-1", code));
         t.setExpiresAt(expiresAt);
-        t.setUsedAt(usedAt);
         return t;
     }
 
+    private void givenActiveToken(User user, EmailVerificationToken t) {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(tokenRepository.findActiveForUpdate("user-1")).thenReturn(List.of(t));
+    }
+
+    private static ErrorCode errorOf(Throwable ex) {
+        return ((BusinessException) ex).getErrorCode();
+    }
+
     @Test
-    void issueAndSend_storesOnlyHashAndPublishesLinkWithRawToken() {
+    void issueAndSend_storesOnlyHashAndPublishesSixDigitOtp() {
+        Instant before = Instant.now();
         service.issueAndSend(unverifiedUser(), "Trần Văn Thử");
 
         ArgumentCaptor<EmailVerificationToken> tokenCaptor = ArgumentCaptor.forClass(EmailVerificationToken.class);
@@ -66,60 +80,113 @@ class EmailVerificationServiceTest {
         ArgumentCaptor<EmailVerificationRequestedEvent> eventCaptor = ArgumentCaptor.forClass(EmailVerificationRequestedEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
 
-        String link = eventCaptor.getValue().verificationLink();
-        assertThat(link).startsWith("http://localhost:5173/verify-email?token=");
-        String rawToken = link.substring(link.indexOf("token=") + 6);
-        assertThat(tokenCaptor.getValue().getTokenHash())
-                .isEqualTo(EmailVerificationService.sha256(rawToken))
-                .isNotEqualTo(rawToken);
+        String code = eventCaptor.getValue().otpCode();
+        assertThat(code).matches("\\d{6}");
+        assertThat(eventCaptor.getValue().expirationMinutes()).isEqualTo(10L);
+        assertThat(eventCaptor.getValue().toString()).doesNotContain(code);
+        EmailVerificationToken saved = tokenCaptor.getValue();
+        assertThat(saved.getTokenHash()).isEqualTo(EmailVerificationService.hashOtp("user-1", code)).doesNotContain(code);
+        assertThat(saved.getExpiresAt()).isBetween(before.plus(9, ChronoUnit.MINUTES), Instant.now().plus(10, ChronoUnit.MINUTES));
         verify(tokenRepository).invalidateActiveTokens(eq("user-1"), any());
     }
 
     @Test
-    void verify_marksUserVerifiedAndConsumesToken() {
+    void verify_correctCodeMarksUserVerifiedAndConsumesToken() {
         User user = unverifiedUser();
-        EmailVerificationToken t = token(Instant.now().plusSeconds(3600), null);
-        when(tokenRepository.findByTokenHash(EmailVerificationService.sha256("abc"))).thenReturn(Optional.of(t));
-        when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
+        EmailVerificationToken t = activeToken("123456", Instant.now().plusSeconds(600));
+        givenActiveToken(user, t);
 
-        service.verify("abc");
+        service.verify("Thu.Nghiem@Example.com", " 123456 ");
 
         assertThat(user.isEmailVerified()).isTrue();
         assertThat(t.isUsed()).isTrue();
+        verify(userRepository).save(user);
     }
 
     @Test
-    void verify_rejectsExpiredToken() {
+    void verify_wrongCodeCountsAttemptAndReportsRemaining() {
         User user = unverifiedUser();
-        when(tokenRepository.findByTokenHash(any())).thenReturn(Optional.of(token(Instant.now().minusSeconds(1), null)));
-        when(userRepository.findById("user-1")).thenReturn(Optional.of(user));
+        EmailVerificationToken t = activeToken("123456", Instant.now().plusSeconds(600));
+        givenActiveToken(user, t);
 
-        assertThatThrownBy(() -> service.verify("abc"))
+        assertThatThrownBy(() -> service.verify(EMAIL, "654321"))
                 .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .hasMessageContaining("còn 4 lần")
+                .extracting(EmailVerificationServiceTest::errorOf)
+                .isEqualTo(ErrorCode.VERIFICATION_TOKEN_INVALID);
+        assertThat(t.getFailedAttempts()).isEqualTo(1);
+        assertThat(t.isUsed()).isFalse();
+        assertThat(user.isEmailVerified()).isFalse();
+    }
+
+    @Test
+    void verify_fifthWrongCodeInvalidatesOtp() {
+        User user = unverifiedUser();
+        EmailVerificationToken t = activeToken("123456", Instant.now().plusSeconds(600));
+        t.setFailedAttempts(4);
+        givenActiveToken(user, t);
+
+        assertThatThrownBy(() -> service.verify(EMAIL, "000000"))
+                .extracting(EmailVerificationServiceTest::errorOf)
+                .isEqualTo(ErrorCode.VERIFICATION_TOO_MANY_ATTEMPTS);
+        assertThat(t.isUsed()).isTrue();
+        assertThat(user.isEmailVerified()).isFalse();
+    }
+
+    @Test
+    void verify_rejectsExpiredOtpEvenIfCorrect() {
+        User user = unverifiedUser();
+        givenActiveToken(user, activeToken("123456", Instant.now().minusSeconds(1)));
+
+        assertThatThrownBy(() -> service.verify(EMAIL, "123456"))
+                .extracting(EmailVerificationServiceTest::errorOf)
                 .isEqualTo(ErrorCode.VERIFICATION_TOKEN_EXPIRED);
         assertThat(user.isEmailVerified()).isFalse();
     }
 
     @Test
-    void verify_rejectsUnknownToken() {
-        when(tokenRepository.findByTokenHash(any())).thenReturn(Optional.empty());
+    void verify_rejectsMalformedCodeWithoutTouchingDatabase() {
+        assertThatThrownBy(() -> service.verify(EMAIL, "12ab56"))
+                .extracting(EmailVerificationServiceTest::errorOf)
+                .isEqualTo(ErrorCode.VERIFICATION_TOKEN_INVALID);
+        verifyNoInteractions(userRepository, tokenRepository);
+    }
 
-        assertThatThrownBy(() -> service.verify("khong-ton-tai"))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+    @Test
+    void verify_unknownEmailLooksLikeWrongCode() {
+        when(userRepository.findByEmail("khong@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.verify("khong@example.com", "123456"))
+                .extracting(EmailVerificationServiceTest::errorOf)
                 .isEqualTo(ErrorCode.VERIFICATION_TOKEN_INVALID);
     }
 
     @Test
-    void verify_usedTokenOfUnverifiedUserIsInvalid() {
-        when(tokenRepository.findByTokenHash(any())).thenReturn(Optional.of(token(Instant.now().plusSeconds(3600), Instant.now())));
-        when(userRepository.findById("user-1")).thenReturn(Optional.of(unverifiedUser()));
+    void verify_withoutActiveOtpAsksToResend() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(unverifiedUser()));
+        when(tokenRepository.findActiveForUpdate("user-1")).thenReturn(List.of());
 
-        assertThatThrownBy(() -> service.verify("abc"))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+        assertThatThrownBy(() -> service.verify(EMAIL, "123456"))
+                .hasMessageContaining("Gửi lại mã")
+                .extracting(EmailVerificationServiceTest::errorOf)
                 .isEqualTo(ErrorCode.VERIFICATION_TOKEN_INVALID);
+    }
+
+    @Test
+    void verify_alreadyVerifiedUserIsIdempotent() {
+        User user = unverifiedUser();
+        user.setEmailVerifiedAt(Instant.now());
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        assertThat(service.verify(EMAIL, "999999")).isSameAs(user);
+        verifyNoInteractions(tokenRepository);
+    }
+
+    @Test
+    void generateOtp_alwaysSixDigits() {
+        for (int i = 0; i < 200; i++) {
+            assertThat(EmailVerificationService.generateOtp()).matches("\\d{6}");
+        }
     }
 
     @Test
@@ -135,8 +202,8 @@ class EmailVerificationServiceTest {
     @Test
     void resend_respectsCooldown() {
         User user = unverifiedUser();
-        when(userRepository.findByEmail("thu.nghiem@example.com")).thenReturn(Optional.of(user));
-        EmailVerificationToken recent = token(Instant.now().plusSeconds(3600), null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        EmailVerificationToken recent = activeToken("123456", Instant.now().plusSeconds(600));
         recent.setCreatedAt(Instant.now().minusSeconds(10));
         when(tokenRepository.findFirstByUserIdOrderByCreatedAtDesc("user-1")).thenReturn(Optional.of(recent));
 

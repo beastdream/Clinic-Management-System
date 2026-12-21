@@ -20,24 +20,33 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 
+/**
+ * Xác thực email bằng mã OTP 6 chữ số.
+ * <ul>
+ *   <li>Chỉ lưu SHA-256 của "userId:mã", không lưu mã gốc.</li>
+ *   <li>Mã có hiệu lực ngắn (mặc định 10 phút) và bị vô hiệu sau số lần nhập sai cho phép (mặc định 5).</li>
+ *   <li>Gửi mã mới sẽ vô hiệu mã cũ; giữa hai lần gửi phải cách nhau thời gian chờ.</li>
+ * </ul>
+ */
 @Service
 public class EmailVerificationService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailVerificationService.class);
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Pattern OTP_PATTERN = Pattern.compile("\\d{6}");
 
     private final EmailVerificationTokenRepository tokenRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
 
-    @Value("${app.frontend-url:http://localhost:5173}")
-    private String frontendUrl;
+    @Value("${app.email-verification.otp-expiration-minutes:10}")
+    private long expirationMinutes;
 
-    @Value("${app.email-verification.expiration-hours:24}")
-    private long expirationHours;
+    @Value("${app.email-verification.otp-max-attempts:5}")
+    private int maxAttempts;
 
     @Value("${app.email-verification.resend-cooldown-seconds:60}")
     private long resendCooldownSeconds;
@@ -49,65 +58,76 @@ public class EmailVerificationService {
         this.eventPublisher = eventPublisher;
     }
 
-    /** Tạo token mới (vô hiệu token cũ) và yêu cầu gửi email xác thực sau khi commit. */
+    /** Sinh mã OTP mới (vô hiệu mã cũ) và yêu cầu gửi email sau khi commit. */
     @Transactional
     public void issueAndSend(User user, String displayName) {
         Instant now = Instant.now();
         tokenRepository.invalidateActiveTokens(user.getId(), now);
 
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-
+        String code = generateOtp();
         EmailVerificationToken token = new EmailVerificationToken();
         token.setUserId(user.getId());
-        token.setTokenHash(sha256(rawToken));
-        token.setExpiresAt(now.plus(expirationHours, ChronoUnit.HOURS));
+        token.setTokenHash(hashOtp(user.getId(), code));
+        token.setExpiresAt(now.plus(expirationMinutes, ChronoUnit.MINUTES));
         tokenRepository.save(token);
 
-        String link = frontendUrl.replaceAll("/+$", "") + "/verify-email?token=" + rawToken;
         eventPublisher.publishEvent(new EmailVerificationRequestedEvent(
-                user.getEmail(), displayName != null ? displayName : user.getUsername(), link, expirationHours));
+                user.getEmail(), displayName != null ? displayName : user.getUsername(), code, expirationMinutes));
     }
 
-    /** Xác thực token; trả về người dùng đã được đánh dấu xác thực email. */
+    /**
+     * Kiểm tra mã OTP của email; trả về người dùng đã được đánh dấu xác thực.
+     * Không phân biệt "email không tồn tại" với "sai mã" để tránh dò tài khoản.
+     */
     @Transactional(noRollbackFor = BusinessException.class)
-    public User verify(String rawToken) {
-        if (rawToken == null || rawToken.isBlank() || rawToken.length() > 200) {
+    public User verify(String email, String code) {
+        String normalizedCode = code == null ? "" : code.trim();
+        if (email == null || email.isBlank() || !OTP_PATTERN.matcher(normalizedCode).matches()) {
             throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID);
         }
-        EmailVerificationToken token = tokenRepository.findByTokenHash(sha256(rawToken.trim()))
+        User user = userRepository.findByEmail(email.trim().toLowerCase())
                 .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID));
+        if (user.isEmailVerified()) {
+            // Đã xác thực trước đó (VD: bấm xác nhận 2 lần) -> không coi là lỗi
+            return user;
+        }
+
+        EmailVerificationToken token = tokenRepository.findActiveForUpdate(user.getId()).stream().findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID,
+                        "Không có mã xác thực còn hiệu lực, vui lòng bấm \"Gửi lại mã\" để nhận mã mới"));
         Instant now = Instant.now();
-
-        User user = userRepository.findById(token.getUserId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID));
-
-        if (token.isUsed()) {
-            // Bấm lại link sau khi đã xác thực thành công -> không coi là lỗi
-            if (user.isEmailVerified()) {
-                return user;
-            }
-            throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID);
-        }
         if (token.isExpired(now)) {
             throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_EXPIRED);
+        }
+
+        boolean matches = MessageDigest.isEqual(
+                token.getTokenHash().getBytes(StandardCharsets.US_ASCII),
+                hashOtp(user.getId(), normalizedCode).getBytes(StandardCharsets.US_ASCII));
+        if (!matches) {
+            int attempts = token.getFailedAttempts() + 1;
+            token.setFailedAttempts(attempts);
+            if (attempts >= maxAttempts) {
+                token.setUsedAt(now);
+                tokenRepository.save(token);
+                log.warn("Mã OTP của tài khoản [{}] bị vô hiệu do nhập sai {} lần", user.getUsername(), attempts);
+                throw new BusinessException(ErrorCode.VERIFICATION_TOO_MANY_ATTEMPTS);
+            }
+            tokenRepository.save(token);
+            throw new BusinessException(ErrorCode.VERIFICATION_TOKEN_INVALID,
+                    "Mã xác thực không đúng. Bạn còn " + (maxAttempts - attempts) + " lần thử");
         }
 
         token.setUsedAt(now);
         tokenRepository.save(token);
         tokenRepository.invalidateActiveTokens(user.getId(), now);
-
-        if (!user.isEmailVerified()) {
-            user.setEmailVerifiedAt(now);
-            userRepository.save(user);
-        }
-        log.info("Tài khoản [{}] đã xác thực email thành công", user.getUsername());
+        user.setEmailVerifiedAt(now);
+        userRepository.save(user);
+        log.info("Tài khoản [{}] đã xác thực email bằng mã OTP", user.getUsername());
         return user;
     }
 
     /**
-     * Gửi lại email xác thực. Luôn im lặng (không báo email có tồn tại hay không) để tránh dò tài khoản.
+     * Gửi lại mã OTP. Luôn im lặng (không báo email có tồn tại hay không) để tránh dò tài khoản.
      */
     @Transactional
     public void resend(String email) {
@@ -121,11 +141,20 @@ public class EmailVerificationService {
                             .map(t -> t.getCreatedAt().plusSeconds(resendCooldownSeconds).isAfter(Instant.now()))
                             .orElse(false);
                     if (inCooldown) {
-                        log.debug("Bỏ qua gửi lại email xác thực cho [{}]: đang trong thời gian chờ", user.getUsername());
+                        log.debug("Bỏ qua gửi lại mã OTP cho [{}]: đang trong thời gian chờ", user.getUsername());
                         return;
                     }
                     issueAndSend(user, null);
                 });
+    }
+
+    static String generateOtp() {
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
+    }
+
+    /** Băm kèm userId để mã trùng nhau giữa các tài khoản không đụng ràng buộc UNIQUE và không dò ngược được. */
+    static String hashOtp(String userId, String code) {
+        return sha256(userId + ":" + code);
     }
 
     static String sha256(String value) {

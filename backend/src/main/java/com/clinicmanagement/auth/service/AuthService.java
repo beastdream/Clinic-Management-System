@@ -146,10 +146,10 @@ public class AuthService {
         return savedUser;
     }
 
-    /** Xác thực email từ link trong thư. Không tự đăng nhập để link cũ bị lộ không dùng được để vào tài khoản. */
+    /** Xác thực email bằng mã OTP. Không tự đăng nhập: người dùng vẫn phải nhập mật khẩu. */
     @Transactional(noRollbackFor = BusinessException.class)
-    public String verifyEmail(String token) {
-        User user = emailVerificationService.verify(token);
+    public String verifyEmail(String email, String code) {
+        User user = emailVerificationService.verify(email, code);
         recordAudit(user.getId(), user.getUsername(), rolesOf(user), "UPDATE", "users", user.getId(),
                 "{\"event\":\"EMAIL_VERIFIED\"}");
         return user.getEmail();

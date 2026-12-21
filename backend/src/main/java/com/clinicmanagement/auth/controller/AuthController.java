@@ -44,23 +44,23 @@ public class AuthController {
     public ResponseEntity<ApiResponse<RegistrationResult>> register(@Valid @RequestBody RegisterRequest request) {
         RegistrationResult response = authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
-                "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản", response));
+                "Đăng ký thành công. Vui lòng nhập mã xác thực đã gửi tới email của bạn", response));
     }
 
     @PostMapping("/verify-email")
-    @Operation(summary = "Xác thực email", description = "Xác thực email bằng mã trong liên kết đã gửi tới hộp thư")
+    @Operation(summary = "Xác thực email", description = "Xác thực email bằng mã OTP 6 chữ số đã gửi tới hộp thư")
     public ResponseEntity<ApiResponse<Map<String, String>>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-        String email = authService.verifyEmail(request.token());
+        String email = authService.verifyEmail(request.email(), request.code());
         return ResponseEntity.ok(ApiResponse.success("Xác thực email thành công. Bạn có thể đăng nhập ngay bây giờ",
                 Map.of("email", email)));
     }
 
     @PostMapping("/resend-verification")
-    @Operation(summary = "Gửi lại email xác thực", description = "Luôn trả về thành công để không lộ email nào đã đăng ký")
+    @Operation(summary = "Gửi lại mã xác thực", description = "Luôn trả về thành công để không lộ email nào đã đăng ký")
     public ResponseEntity<ApiResponse<Void>> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
         authService.resendVerificationEmail(request.email());
         return ResponseEntity.ok(ApiResponse.success(
-                "Nếu email đã đăng ký và chưa được xác thực, chúng tôi đã gửi lại liên kết xác thực", null));
+                "Nếu email đã đăng ký và chưa được xác thực, chúng tôi đã gửi mã xác thực mới", null));
     }
 
     @GetMapping("/providers")
