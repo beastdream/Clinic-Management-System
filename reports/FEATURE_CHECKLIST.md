@@ -130,7 +130,7 @@
 | 8.2 | Kiểm thử Tải Đồng thời (check-in, tạo hồ sơ, lập hóa đơn, thanh toán, cấp phát cùng lúc); sửa deadlock cấp STT và sinh mã trùng (Flyway `V15`) | QA, Developer | `COMPLETE` |
 | 8.3 | Kiểm thử Xâm nhập & Bảo mật: đã kiểm 401/403, RBAC 6 vai trò, IDOR cổng bệnh nhân (sửa BUG-01, BUG-02); chưa kiểm SQLi, XSS | QA, Security | `IN PROGRESS` |
 | 8.4 | Tối ưu hóa Chỉ mục MySQL 8.4 LTS & Truy vấn chậm | Database Admin | `NOT STARTED` |
-| 8.5 | Đóng gói Ứng dụng Backend Spring Boot thành JAR thực thi | DevOps | `NOT STARTED` |
-| 8.6 | Build Ứng dụng Frontend React Vite thành Production Assets | Frontend Lead | `NOT STARTED` |
+| 8.5 | Đóng gói Ứng dụng Backend Spring Boot thành JAR thực thi (trong image Docker, xem `docs/DEPLOY.md`) | DevOps | `COMPLETE` |
+| 8.6 | Build Ứng dụng Frontend React Vite thành Production Assets (phục vụ cùng địa chỉ với API trong image Docker) | Frontend Lead | `COMPLETE` |
 | 8.7 | Kịch bản Khởi chạy Dịch vụ Tự động trên Windows 10/11 Server | DevOps, Admin | `NOT STARTED` |
 | 8.8 | Nghiệm thu Bàn giao Vận hành Hệ thống | Tất cả | `NOT STARTED` |
