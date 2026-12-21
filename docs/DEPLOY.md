@@ -38,7 +38,7 @@ Render không có MySQL, nên cần tạo **MySQL 8** ở dịch vụ khác trư
 - Chỉ dùng dữ liệu giả lập.
 - Gói miễn phí của Render tự ngủ sau 15 phút không có ai truy cập. Lần mở lại đầu tiên mất khoảng 1,5–2 phút, nên mở trước khi demo.
 - Khi ngủ, ứng dụng không gửi nhắc lịch khám.
-- Khi chưa cấu hình email, bệnh nhân tự đăng ký sẽ không nhận được thư. Link xác thực tài khoản nằm trong mục Logs của Render.
+- Khi chưa cấu hình email, bệnh nhân tự đăng ký sẽ không nhận được thư. Mã xác thực (OTP 6 số, hiệu lực 10 phút) nằm trong mục Logs của Render, tìm chữ `OTP`.
 
 ## 4. Gửi email
 
