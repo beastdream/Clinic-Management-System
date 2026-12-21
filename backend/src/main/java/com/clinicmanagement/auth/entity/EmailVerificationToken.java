@@ -14,7 +14,7 @@ public class EmailVerificationToken extends BaseEntity {
     @Column(name = "user_id", columnDefinition = "CHAR(36)", nullable = false)
     private String userId;
 
-    /** SHA-256 (hex) của token gửi trong email; token gốc không được lưu. */
+    /** SHA-256 (hex) của "userId:mãOTP"; mã gốc không được lưu. */
     @Column(name = "token_hash", columnDefinition = "CHAR(64)", nullable = false, unique = true)
     private String tokenHash;
 
@@ -23,6 +23,10 @@ public class EmailVerificationToken extends BaseEntity {
 
     @Column(name = "used_at")
     private Instant usedAt;
+
+    /** Số lần nhập sai mã OTP. */
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts;
 
     public EmailVerificationToken() {
     }
@@ -65,5 +69,13 @@ public class EmailVerificationToken extends BaseEntity {
 
     public void setUsedAt(Instant usedAt) {
         this.usedAt = usedAt;
+    }
+
+    public int getFailedAttempts() {
+        return failedAttempts;
+    }
+
+    public void setFailedAttempts(int failedAttempts) {
+        this.failedAttempts = failedAttempts;
     }
 }

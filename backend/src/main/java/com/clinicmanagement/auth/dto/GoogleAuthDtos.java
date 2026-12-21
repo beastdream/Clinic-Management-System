@@ -56,7 +56,12 @@ public final class GoogleAuthDtos {
     }
 
     public record VerifyEmailRequest(
-            @NotBlank(message = "Thiếu mã xác thực") @Size(max = 200, message = "Mã xác thực không hợp lệ") String token) {
+            @NotBlank(message = "Email không được để trống")
+            @Email(message = "Email không đúng định dạng")
+            String email,
+            @NotBlank(message = "Vui lòng nhập mã xác thực")
+            @Pattern(regexp = "\\d{6}", message = "Mã xác thực gồm đúng 6 chữ số")
+            String code) {
     }
 
     public record ResendVerificationRequest(

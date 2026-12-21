@@ -8,7 +8,7 @@ const COOLDOWN_SECONDS = 60;
 
 interface ResendVerificationButtonProps {
   email: string;
-  /** Bắt đầu đếm ngược ngay (VD: vừa đăng ký xong, email vừa được gửi). */
+  /** Bắt đầu đếm ngược ngay (VD: vừa đăng ký xong, mã vừa được gửi). */
   startWithCooldown?: boolean;
   variant?: 'outline' | 'default' | 'link';
   className?: string;
@@ -44,17 +44,17 @@ export const ResendVerificationButton: React.FC<ResendVerificationButtonProps> =
         onClick={() => resend.mutate()}
       >
         {!resend.isPending && <RotateCw className="h-4 w-4" />}
-        {secondsLeft > 0 ? `Gửi lại email sau ${secondsLeft}s` : 'Gửi lại email xác thực'}
+        {secondsLeft > 0 ? `Gửi lại mã sau ${secondsLeft}s` : 'Gửi lại mã xác thực'}
       </Button>
       {resend.isSuccess && (
         <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-teal-700">
           <MailCheck className="h-3.5 w-3.5" />
-          Đã gửi lại. Vui lòng kiểm tra cả hộp thư Spam/Quảng cáo.
+          Đã gửi mã mới (mã cũ không còn dùng được). Kiểm tra cả hộp thư Spam/Quảng cáo.
         </p>
       )}
       {resend.isError && (
         <p className="mt-2 text-center text-xs text-rose-600">
-          {getApiErrorMessage(resend.error, 'Không gửi lại được email, vui lòng thử lại sau.')}
+          {getApiErrorMessage(resend.error, 'Không gửi lại được mã, vui lòng thử lại sau.')}
         </p>
       )}
     </div>

@@ -9,7 +9,6 @@ import { Alert } from '@/components/ui/Alert';
 import { FormField, inputClassName } from '@/components/ui/FormField';
 import { authService, getApiErrorCode, getApiErrorMessage } from '@/services/authService';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
-import { ResendVerificationButton } from '@/components/auth/ResendVerificationButton';
 import { useGoogleAuth } from '@/hooks/useGoogleAuth';
 import { loginSchema, LoginFormValues } from '@/types/authSchemas';
 
@@ -77,16 +76,16 @@ export const LoginPage: React.FC = () => {
       {loginMutation.isError && (
         <Alert variant={emailNotVerified ? 'warning' : 'destructive'} className="mt-6">
           {getApiErrorMessage(loginMutation.error, 'Đăng nhập thất bại. Vui lòng thử lại.')}
-          {emailNotVerified && loginIdentifier.includes('@') && (
-            <ResendVerificationButton email={loginIdentifier} variant="outline" className="mt-3" />
-          )}
-          {emailNotVerified && !loginIdentifier.includes('@') && (
-            <p className="mt-2 text-xs">
-              Không tìm thấy email?{' '}
-              <Link to="/verify-email" className="font-semibold underline">
-                Yêu cầu gửi lại liên kết xác thực
-              </Link>
-            </p>
+          {emailNotVerified && (
+            <Link
+              to="/verify-email"
+              state={loginIdentifier.includes('@') ? { email: loginIdentifier } : undefined}
+              className="mt-3 block"
+            >
+              <Button type="button" variant="outline" className="w-full">
+                Nhập mã xác thực email
+              </Button>
+            </Link>
           )}
         </Alert>
       )}
