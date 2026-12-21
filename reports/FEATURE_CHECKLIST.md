@@ -117,7 +117,7 @@
 | 7.4 | Tra cứu Lịch sử Khám bệnh, Chẩn đoán & Kết quả CLS (`/portal/records`; kết quả CLS chỉ hiện khi chỉ định đã hoàn tất) | PATIENT | `COMPLETE` |
 | 7.5 | Xem Đơn thuốc điện tử & Hướng dẫn sử dụng thuốc (`/portal/prescriptions`) | PATIENT | `COMPLETE` |
 | 7.6 | Tra cứu Hóa đơn Viện phí & Xem Biên lai điện tử (`/portal/invoices`) | PATIENT | `COMPLETE` |
-| 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám (phía bệnh nhân: xác nhận đặt lịch, nhắc lịch tự động trước 24 giờ mỗi 15 phút, thông báo hủy lịch, email khi có SMTP; chưa có màn hình cho Tiếp tân và SMS) | PATIENT, RECEPTIONIST | `IN PROGRESS` |
+| 7.7 | Hệ thống Thông báo In-app & Nhắc lịch khám (phía bệnh nhân: xác nhận đặt lịch, nhắc lịch tự động trước 24 giờ mỗi 15 phút, thông báo hủy lịch, email khi có SMTP hoặc Gmail qua HTTPS; chưa có màn hình cho Tiếp tân và SMS) | PATIENT, RECEPTIONIST | `IN PROGRESS` |
 | 7.8 | Kiểm soát Quyền sở hữu Dữ liệu (Bệnh nhân chỉ xem hồ sơ mình) — `/api/v1/portal/**` đã hoàn tất (patientId lấy từ token); `PatientService.getPatientById` đã bổ sung kiểm tra (sửa lỗi IDOR BUG-02, vòng kiểm thử 1); `GET /billing/invoices` đã xác nhận chỉ trả hóa đơn của chính bệnh nhân (TC-78) | PATIENT | `COMPLETE` |
 
 ---
